@@ -7,7 +7,6 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
-	"image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -217,7 +216,7 @@ func preview(path string, img *image.RGBA, p palette) error {
 		return err
 	}
 	defer file.Close()
-	return png.Encode(file, out)
+	return jpeg.Encode(file, out, &jpeg.Options{Quality: 85})
 }
 
 func generate(dir string) error {
@@ -235,7 +234,7 @@ func generate(dir string) error {
 	if err := save(filepath.Join(backgrounds, "1-contours.jpg"), img); err != nil {
 		return err
 	}
-	return preview(filepath.Join(dir, "preview.png"), img, p)
+	return preview(filepath.Join(dir, "preview.jpg"), img, p)
 }
 
 func main() {
