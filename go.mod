@@ -1,3 +1,3 @@
-module github.com/Ahmadlolbit/hyprtrixie-themes
+module github.com/Ahmadlolbit/solanumos-themes
 
 go 1.24
