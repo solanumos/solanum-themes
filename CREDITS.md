@@ -4,7 +4,7 @@ Every picture in `themes/*/backgrounds/` that we didn't draw ourselves, with whe
 
 The pictures marked **to be replaced** aren't under this repository's licence: we found no licence that lets us pass them on, and some show characters, brands or work that is still under copyright. They are here for now and will be replaced, one by one, with pictures that are free to share.
 
-`1-contours.jpg` in every theme, and every `preview.png`, are drawn by `tools/wallpapers` from the theme's colours, under this repository's licence.
+`1-contours.jpg` in every theme, and every `preview.jpg`, are drawn by `tools/wallpapers` from the theme's colours, under this repository's licence.
 
 | Theme | File | What it shows | Origin | Licence | Status | Credit line |
 | --- | --- | --- | --- | --- | --- | --- |
