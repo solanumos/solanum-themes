@@ -1,0 +1,18 @@
+[Unit]
+Description=New theme templates from a package
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Path]
+PathChanged=/usr/share/solanum/templates
+PathChanged=/usr/share/solanum/templates/audio
+PathChanged=/usr/share/solanum/templates/bar
+PathChanged=/usr/share/solanum/templates/common
+PathChanged=/usr/share/solanum/templates/desktop
+PathChanged=/usr/share/solanum/templates/lock
+PathChanged=/usr/share/solanum/templates/notifications
+PathChanged=/usr/share/solanum/templates/terminal
+PathChanged=/usr/share/solanum/templates/themes
+
+[Install]
+WantedBy=solanum-session.target
