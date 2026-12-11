@@ -16,10 +16,12 @@ fn files() -> Vec<PathBuf> {
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| {
-            let hidden = path
-                .file_name()
-                .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."));
-            path.is_file() && !hidden
+            let named = path.file_name().is_some_and(|name| {
+                name.as_encoded_bytes()
+                    .iter()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+            });
+            path.is_file() && named
         })
         .collect();
     found.sort();
