@@ -99,6 +99,39 @@ pub fn written(theme: &Theme, others: &[&str]) -> String {
     text
 }
 
+fn size(value: &str) -> bool {
+    let (whole, part) = value.split_once('.').unwrap_or((value, "0"));
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    digits(whole) && digits(part)
+}
+
+fn plain(value: &str) -> bool {
+    value.bytes().all(|byte| {
+        byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b'.' | b'_' | b'+' | b'-')
+    })
+}
+
+pub fn wrong(standard: &Theme, key: &str, value: &str) -> Option<String> {
+    let shown = format!("{value:?}");
+    let colour = Colour::parse(value).is_some();
+    match standard.value(key) {
+        Some(before) if Colour::parse(before).is_some() => (!colour).then(|| {
+            t(
+                "%s is %s, which isn't a colour like #RRGGBB",
+                &[&key, &shown],
+            )
+        }),
+        Some(before) if size(before) => (!size(value))
+            .then(|| t("%s is %s, which isn't a size like 14 or 10.5", &[&key, &shown])),
+        _ => (!colour && !size(value) && !plain(value)).then(|| {
+            t(
+                "%s is %s; a value is a colour, a size or a plain name of letters, digits, spaces and . _ + -",
+                &[&key, &shown],
+            )
+        }),
+    }
+}
+
 pub fn merged(file: &Theme) -> Result<Theme, String> {
     let mut theme = Theme::default();
     for key in file.keys() {
@@ -106,20 +139,22 @@ pub fn merged(file: &Theme) -> Result<Theme, String> {
             theme.set(key, value).map_err(|error| error.to_string())?;
         }
     }
+    let standard = Theme::default();
+    for key in theme.keys() {
+        if let Some(problem) = theme
+            .value(key)
+            .and_then(|value| wrong(&standard, key, value))
+        {
+            return Err(problem);
+        }
+    }
     let mode = theme.value("mode").unwrap_or("");
     if mode != "dark" && mode != "light" {
         return Err(t("mode is %s, which isn't dark or light", &[&mode]));
-    }
-    let accent = theme.value("accent").unwrap_or("");
-    if Colour::parse(accent).is_none() {
-        return Err(t(
-            "accent is %s, which isn't a colour like #RRGGBB",
-            &[&accent],
-        ));
     }
     Ok(theme)
 }
 
 pub fn load(name: &str) -> Result<Theme, String> {
-    merged(&read(name)?)
+    merged(&read(name)?).map_err(|error| t("%s can't be used: %s", &[&pretty(name), &error]))
 }
