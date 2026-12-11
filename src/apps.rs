@@ -59,12 +59,23 @@ fn btop() -> Vec<String> {
     problems
 }
 
+fn lazyvim() -> bool {
+    atomic::read_text(&config().join("nvim/lua/config/lazy.lua"), 1 << 20)
+        .is_ok_and(|text| text.contains("LazyVim/LazyVim"))
+}
+
 fn neovim() -> Vec<String> {
     let mut problems = Vec::new();
     problems.extend(linked(
         "nvim.lua",
         &data().join("nvim/site/colors/solanum.lua"),
     ));
+    if lazyvim() {
+        problems.extend(linked(
+            "neovim.lua",
+            &config().join("nvim/lua/plugins/solanum.lua"),
+        ));
+    }
     let Some(runtime) = env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else {
         return problems;
     };

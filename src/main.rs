@@ -41,7 +41,8 @@ at login and when a package brings new templates, finishes a switch that was
 cut short, fills the theme again for templates that changed and gives Zed and
 Firefox the theme, Firefox unless browsers=no in
 ~/.config/solanum/themes/follow.conf. After a switch, follow runs apart, so
-set doesn't wait for it.
+set doesn't wait for it. Neovim follows through LazyVim, or with colorscheme
+solanum in a config of your own.
 ";
 
 fn show(text: &str) -> ExitCode {

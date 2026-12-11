@@ -1,6 +1,7 @@
 use std::fs::{self, File};
 use std::io;
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -116,13 +117,22 @@ fn templates() -> Vec<PathBuf> {
     found
 }
 
+fn shipped(file: &Path) -> bool {
+    let root = paths::package("themes");
+    let Ok(real) = file.canonicalize() else {
+        return false;
+    };
+    file.starts_with(&root)
+        && real.starts_with(&root)
+        && fs::metadata(&real).is_ok_and(|info| info.uid() == 0 && info.mode() & 0o022 == 0)
+}
+
 fn own(folder: Option<&Path>, relative: &Path) -> Option<PathBuf> {
     let name = relative.strip_prefix("themes").ok()?;
-    if name != Path::new("btop.theme") {
-        return None;
-    }
     let file = folder?.join(name);
-    file.is_file().then_some(file)
+    let brought =
+        name == Path::new("btop.theme") || name == Path::new("neovim.lua") && shipped(&file);
+    (brought && file.is_file()).then_some(file)
 }
 
 fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Vec<String> {
