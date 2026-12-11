@@ -3,6 +3,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::thread;
 
 use solanum_common::fs as atomic;
 use solanum_common::run::Limit;
@@ -88,20 +89,31 @@ fn neovim() -> Vec<String> {
             &config().join("nvim/lua/plugins/solanum.lua"),
         ));
     }
+    problems
+}
+
+pub fn nudge() {
+    if !installed("nvim") {
+        return;
+    }
     let Some(runtime) = env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else {
-        return problems;
+        return;
     };
     let Ok(entries) = fs::read_dir(runtime) else {
-        return problems;
+        return;
     };
-    for entry in entries.flatten() {
-        let named = entry.file_name().to_string_lossy().starts_with("nvim.");
-        if named && entry.file_type().is_ok_and(|kind| kind.is_socket()) {
-            let socket = entry.path().to_string_lossy().into_owned();
-            let _ = Limit::secs(3).capture("nvim", &["--server", &socket, "--remote-expr", NEOVIM]);
+    let sockets: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("nvim."))
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_socket()))
+        .map(|entry| entry.path().to_string_lossy().into_owned())
+        .collect();
+    thread::scope(|scope| {
+        for socket in &sockets {
+            let asked = ["--server", socket.as_str(), "--remote-expr", NEOVIM];
+            scope.spawn(move || Limit::secs(3).capture("nvim", &asked));
         }
-    }
-    problems
+    });
 }
 
 pub fn follow() -> Vec<String> {
