@@ -93,9 +93,10 @@ pub fn read(folder: &Path) -> Result<Theme, String> {
         let Some(value) = old.value(key) else {
             continue;
         };
+        let value = Colour::parse(value).map_or(value.to_string(), |colour| colour.to_string());
+        let known = standard.value(key).is_some() && store::wrong(&standard, key, &value).is_none();
         let kept = KEYS.contains(&key) || key == "mode";
-        if !kept && !theme.value(key).is_some_and(|now| same(now, value)) {
-            let value = Colour::parse(value).map_or(value.to_string(), |colour| colour.to_string());
+        if known && !kept && !theme.value(key).is_some_and(|now| same(now, &value)) {
             theme.set(key, &value).map_err(|error| error.to_string())?;
             others.push(key);
         }
@@ -105,7 +106,7 @@ pub fn read(folder: &Path) -> Result<Theme, String> {
         .lines()
         .next()
         .map(str::trim)
-        .filter(|name| !name.is_empty())
+        .filter(|name| !name.is_empty() && store::wrong(&standard, "icons", name).is_none())
     {
         theme
             .set("icons", name)
