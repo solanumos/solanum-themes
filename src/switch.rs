@@ -50,7 +50,7 @@ fn asker(text: &str) -> Option<(libc::pid_t, u128)> {
     Some((pid.parse().ok()?, nanos.parse().ok()?))
 }
 
-fn alive(pid: libc::pid_t) -> bool {
+pub fn alive(pid: libc::pid_t) -> bool {
     pid > 0
         && (unsafe { libc::kill(pid, 0) } == 0
             || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM))

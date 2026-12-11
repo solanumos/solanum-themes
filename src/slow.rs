@@ -5,7 +5,7 @@ use solanum_common::config::Conf;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, run};
 
-use crate::{apps, firefox, switch, zed};
+use crate::{apps, chromium, firefox, switch, zed};
 
 fn mark() -> PathBuf {
     switch::state().join(".following")
@@ -17,8 +17,12 @@ pub fn marked() -> bool {
 
 pub fn now() -> Vec<String> {
     let settings = Conf::load("themes", "follow.conf");
+    let browsers = settings.yes("browsers").unwrap_or(true);
     let mut problems = zed::follow();
-    problems.extend(firefox::follow(settings.yes("browsers").unwrap_or(true)));
+    problems.extend(firefox::follow(browsers));
+    if browsers {
+        problems.extend(chromium::follow());
+    }
     apps::nudge();
     let _ = fs::remove_file(mark());
     problems

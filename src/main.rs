@@ -1,4 +1,5 @@
 mod apps;
+mod chromium;
 mod firefox;
 mod ini;
 mod kde;
