@@ -1,0 +1,100 @@
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use solanum_common::run::Limit;
+use solanum_common::theme::Theme;
+use solanum_common::words::t;
+use solanum_common::{fs as atomic, paths};
+
+use crate::switch;
+
+const INTERFACE: &str = "org.gnome.desktop.interface";
+
+fn xdg(name: &str, fallback: &str) -> PathBuf {
+    env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| paths::home().join(fallback))
+}
+
+pub fn config() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config")
+}
+
+pub fn data() -> PathBuf {
+    xdg("XDG_DATA_HOME", ".local/share")
+}
+
+pub fn filled(file: &str) -> PathBuf {
+    switch::link().join("themes").join(file)
+}
+
+fn ours(link: &Path) -> bool {
+    fs::read_link(link).is_ok_and(|target| target.starts_with(switch::link()))
+}
+
+pub fn linked(file: &str, link: &Path) -> Option<String> {
+    let target = filled(file);
+    if link.symlink_metadata().is_ok() && !ours(link) {
+        return None;
+    }
+    if fs::read_link(link).is_ok_and(|now| now == target) {
+        return None;
+    }
+    let made = match link.parent() {
+        Some(folder) => fs::create_dir_all(folder).and_then(|()| atomic::link(&target, link)),
+        None => atomic::link(&target, link),
+    };
+    made.err()
+        .map(|error| t("%s can't be linked: %s", &[&link.display(), &error]))
+}
+
+fn gsettings(args: &[&str]) -> Option<String> {
+    match Limit::secs(3).capture("gsettings", args) {
+        Ok(output) if output.ok() => None,
+        Ok(output) => Some(t(
+            "gsettings %s didn't change: %s",
+            &[&args.join(" "), &output.errors().trim()],
+        )),
+        Err(error) => Some(t("gsettings can't run: %s", &[&error])),
+    }
+}
+
+fn icons(theme: &Theme) -> Option<&str> {
+    let name = theme.value("icons")?;
+    let plain = !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'+'));
+    let folders = [
+        data().join("icons"),
+        paths::home().join(".icons"),
+        PathBuf::from("/usr/share/icons"),
+    ];
+    let found = folders
+        .iter()
+        .any(|folder| folder.join(name).join("index.theme").is_file());
+    (plain && found).then_some(name)
+}
+
+fn gtk(theme: &Theme) -> Vec<String> {
+    let dark = theme.value("mode") == Some("dark");
+    let mut problems = Vec::new();
+    problems.extend(linked("gtk3.css", &config().join("gtk-3.0/gtk.css")));
+    problems.extend(linked("gtk4.css", &config().join("gtk-4.0/gtk.css")));
+    let scheme = if dark { "prefer-dark" } else { "prefer-light" };
+    let base = if dark { "Adwaita-dark" } else { "Adwaita" };
+    problems.extend(gsettings(&["set", INTERFACE, "color-scheme", scheme]));
+    problems.extend(gsettings(&["set", INTERFACE, "gtk-theme", base]));
+    problems.extend(match icons(theme) {
+        Some(name) => gsettings(&["set", INTERFACE, "icon-theme", name]),
+        None => gsettings(&["reset", INTERFACE, "icon-theme"]),
+    });
+    problems
+}
+
+pub fn all(theme: &Theme) -> Vec<String> {
+    gtk(theme)
+}

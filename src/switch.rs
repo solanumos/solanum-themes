@@ -2,13 +2,14 @@ use std::fs::{self, File};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::{reload, store};
+use crate::{reload, store, toolkits};
 
 const MOST: u64 = 1 << 20;
 const DEFAULT: &str = "solanum-dark";
@@ -182,7 +183,11 @@ pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     let target = Path::new("themes").join(number.to_string());
     atomic::link(&target, &link())
         .map_err(|error| t("the theme link can't change: %s", &[&error]))?;
-    problems.extend(reload::all());
+    thread::scope(|scope| {
+        let followed = scope.spawn(|| toolkits::all(theme));
+        problems.extend(reload::all());
+        problems.extend(followed.join().unwrap_or_default());
+    });
     for old in numbers() {
         if old != number && Some(old) != before {
             let _ = fs::remove_dir_all(state().join(old.to_string()));
@@ -212,6 +217,8 @@ pub fn follow() -> Result<Vec<String>, String> {
             }
         };
         problems.extend(apply(&name, &theme)?);
+    } else if let Ok(theme) = store::load(&current()) {
+        problems.extend(toolkits::all(&theme));
     }
     Ok(problems)
 }

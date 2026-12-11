@@ -2,6 +2,7 @@ mod palette;
 mod reload;
 mod store;
 mod switch;
+mod toolkits;
 
 use std::io::Write;
 use std::process::ExitCode;
