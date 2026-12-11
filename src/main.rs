@@ -1,3 +1,4 @@
+mod palette;
 mod store;
 
 use std::io::Write;
@@ -6,9 +7,11 @@ use std::process::ExitCode;
 use solanum_common::log;
 
 const USAGE: &str = "Usage: solanum-theme list
+       solanum-theme palette THEME
 
 list names every theme: Solanum's, the ones installed with it and yours in
-~/.config/solanum/themes.
+~/.config/solanum/themes. palette prints a theme's colours as JSON, each with
+its contrast, and the fixes that would make faint text readable.
 ";
 
 fn show(text: &str) -> ExitCode {
@@ -25,6 +28,19 @@ fn list() -> ExitCode {
     show(&out)
 }
 
+fn failed(error: &str) -> ExitCode {
+    eprintln!("{error}");
+    ExitCode::FAILURE
+}
+
+fn palette(word: &str) -> ExitCode {
+    let name = store::slug(word);
+    match store::load(&name) {
+        Ok(theme) => show(&palette::json(&name, &theme)),
+        Err(error) => failed(&error),
+    }
+}
+
 fn main() -> ExitCode {
     log::start("solanum-theme");
     let args: Vec<String> = std::env::args_os()
@@ -34,6 +50,7 @@ fn main() -> ExitCode {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["list"] => list(),
+        ["palette", name] => palette(name),
         ["-h" | "--help"] => show(USAGE),
         _ => {
             eprint!("{USAGE}");

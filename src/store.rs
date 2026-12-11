@@ -2,6 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use solanum_common::paths;
+use solanum_common::theme::{Colour, Theme};
+use solanum_common::words::t;
 
 pub fn folders() -> [PathBuf; 2] {
     [paths::yours("themes"), paths::package("themes")]
@@ -32,6 +34,10 @@ pub fn pretty(name: &str) -> String {
     out
 }
 
+pub fn slug(word: &str) -> String {
+    word.trim().to_lowercase().replace(' ', "-")
+}
+
 fn readable(folder: &Path) -> bool {
     folder.join("theme.toml").is_file() || folder.join("colors.toml").is_file()
 }
@@ -53,4 +59,49 @@ pub fn names() -> Vec<String> {
     }
     names.sort();
     names
+}
+
+pub fn folder(name: &str) -> Option<PathBuf> {
+    if !valid(name) {
+        return None;
+    }
+    folders()
+        .into_iter()
+        .map(|folder| folder.join(name))
+        .find(|folder| readable(folder))
+}
+
+pub fn read(name: &str) -> Result<Theme, String> {
+    let Some(folder) = folder(name) else {
+        return Err(t(
+            "there's no theme %s; solanum-theme list names them",
+            &[&pretty(name)],
+        ));
+    };
+    Theme::load(&folder.join("theme.toml")).map_err(|error| error.to_string())
+}
+
+pub fn merged(file: &Theme) -> Result<Theme, String> {
+    let mut theme = Theme::default();
+    for key in file.keys() {
+        if let Some(value) = file.value(key) {
+            theme.set(key, value).map_err(|error| error.to_string())?;
+        }
+    }
+    let mode = theme.value("mode").unwrap_or("");
+    if mode != "dark" && mode != "light" {
+        return Err(t("mode is %s, which isn't dark or light", &[&mode]));
+    }
+    let accent = theme.value("accent").unwrap_or("");
+    if Colour::parse(accent).is_none() {
+        return Err(t(
+            "accent is %s, which isn't a colour like #RRGGBB",
+            &[&accent],
+        ));
+    }
+    Ok(theme)
+}
+
+pub fn load(name: &str) -> Result<Theme, String> {
+    merged(&read(name)?)
 }
