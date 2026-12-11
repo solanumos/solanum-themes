@@ -41,12 +41,13 @@ one of yours, set again if it's in use. KEY is bg, fg, fg-2, raise, line, dim,
 accent or color0 to color15. palette prints a theme's colours as JSON, each
 with its contrast, and the fixes that would make faint text readable. follow,
 at login and when a package brings new templates, finishes a switch that was
-cut short, fills the theme again for templates that changed and gives Zed,
-Firefox and closed Chromium, Chrome, Brave and Helium profiles the theme, the
-browsers unless browsers=no in ~/.config/solanum/themes/follow.conf. After a
-switch, follow runs apart, so set doesn't wait for it. Neovim follows through
-LazyVim, or with colorscheme solanum in a config of your own. VS Code and
-VSCodium follow through one extension, Solanum themes, unless you picked a
+cut short, fills the theme again for templates that changed and gives the
+theme to Zed, VS Code and VSCodium unless editors=no, which leaves them as
+they are, and to Firefox and closed Chromium, Chrome, Brave and Helium
+profiles unless browsers=no, both in ~/.config/solanum/themes/follow.conf.
+After a switch, follow runs apart, so set doesn't wait for it. Neovim follows
+through LazyVim, or with colorscheme solanum in a config of your own. VS Code
+and VSCodium follow through one extension, Solanum themes, unless you picked a
 theme of your own in them.";
 
 fn show(text: &str) -> ExitCode {
