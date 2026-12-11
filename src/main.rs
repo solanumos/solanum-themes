@@ -15,11 +15,12 @@ const USAGE: &str = "Usage: solanum-theme set THEME
        solanum-theme palette THEME
        solanum-theme follow
 
-set gives every program the theme's colours. list names every theme:
-Solanum's, the ones installed with it and yours in ~/.config/solanum/themes.
-current names the theme in use. palette prints a theme's colours as JSON, each
-with its contrast, and the fixes that would make faint text readable. follow,
-at login, finishes a switch that was cut short.
+set gives every program the theme's colours; when several switches wait, only
+the last one asked for runs. list names every theme: Solanum's, the ones
+installed with it and yours in ~/.config/solanum/themes. current names the
+theme in use. palette prints a theme's colours as JSON, each with its
+contrast, and the fixes that would make faint text readable. follow, at
+login, finishes a switch that was cut short.
 ";
 
 fn show(text: &str) -> ExitCode {
@@ -71,10 +72,17 @@ fn set(word: &str) -> ExitCode {
         Ok(theme) => theme,
         Err(error) => return failed(&error),
     };
+    let token = match switch::want() {
+        Ok(token) => token,
+        Err(error) => return failed(&t("the switch can't be asked for: %s", &[&error])),
+    };
     let _held = match held() {
         Ok(file) => file,
         Err(code) => return code,
     };
+    if switch::overtaken(&token) {
+        return ExitCode::SUCCESS;
+    }
     finish(switch::apply(&name, &theme))
 }
 

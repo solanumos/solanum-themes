@@ -2,6 +2,7 @@ use std::fs::{self, File};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use solanum_common::theme::Theme;
 use solanum_common::words::t;
@@ -29,6 +30,20 @@ fn pending() -> Option<String> {
         .map(|text| text.trim().to_string())
         .ok()
         .filter(|name| store::valid(name))
+}
+
+pub fn want() -> io::Result<String> {
+    fs::create_dir_all(state())?;
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_nanos());
+    let token = format!("{}.{nanos}\n", std::process::id());
+    atomic::write(&mark(".wanted"), token.as_bytes())?;
+    Ok(token)
+}
+
+pub fn overtaken(token: &str) -> bool {
+    atomic::read_text(&mark(".wanted"), 256).is_ok_and(|text| text != token)
 }
 
 pub fn current() -> String {
