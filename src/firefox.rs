@@ -62,11 +62,20 @@ pub fn follow(on: bool) -> Vec<String> {
     for profile in profiles() {
         let style = profile.join("chrome/solanum.css");
         let sheet = profile.join("chrome/userChrome.css");
+        let prefs = profile.join("user.js");
         if !on {
             if ours(&style) {
                 let _ = fs::remove_file(&style);
             }
             problems.extend(rewrite(&sheet, |lines| lines.retain(|line| line != IMPORT)));
+            problems.extend(rewrite(&prefs, |lines| lines.retain(|line| line != PREF)));
+            for file in [&sheet, &prefs] {
+                let plain = fs::symlink_metadata(file).is_ok_and(|info| info.is_file());
+                if plain && yours(file).is_ok_and(|text| text.trim().is_empty()) {
+                    let _ = fs::remove_file(file);
+                }
+            }
+            let _ = fs::remove_dir(profile.join("chrome"));
             continue;
         }
         problems.extend(linked("firefox.css", &style));
@@ -75,7 +84,7 @@ pub fn follow(on: bool) -> Vec<String> {
                 lines.insert(0, IMPORT.to_string());
             }
         }));
-        problems.extend(rewrite(&profile.join("user.js"), |lines| {
+        problems.extend(rewrite(&prefs, |lines| {
             if !lines.iter().any(|line| line == PREF) {
                 lines.push(PREF.to_string());
             }
