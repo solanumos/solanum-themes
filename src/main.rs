@@ -2,6 +2,7 @@ mod apps;
 mod chromium;
 mod firefox;
 mod ini;
+mod jsonc;
 mod kde;
 mod legacy;
 mod own;
