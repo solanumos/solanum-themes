@@ -4,6 +4,7 @@ use solanum_common::fs as atomic;
 use solanum_common::theme::{Colour, Theme, palette};
 
 use crate::palette::KEYS;
+use crate::store;
 
 const NAMES: [(&str, &str); 22] = [
     ("background", "bg"),
@@ -87,6 +88,7 @@ pub fn read(folder: &Path) -> Result<Theme, String> {
     theme
         .set("fg-2", &faint.to_string())
         .map_err(|error| error.to_string())?;
+    let mut others = Vec::new();
     for key in old.keys() {
         let Some(value) = old.value(key) else {
             continue;
@@ -95,6 +97,7 @@ pub fn read(folder: &Path) -> Result<Theme, String> {
         if !kept && !theme.value(key).is_some_and(|now| same(now, value)) {
             let value = Colour::parse(value).map_or(value.to_string(), |colour| colour.to_string());
             theme.set(key, &value).map_err(|error| error.to_string())?;
+            others.push(key);
         }
     }
     let icons = atomic::read_text(&folder.join("icons.theme"), 4096).unwrap_or_default();
@@ -107,6 +110,7 @@ pub fn read(folder: &Path) -> Result<Theme, String> {
         theme
             .set("icons", name)
             .map_err(|error| error.to_string())?;
+        others.push("icons");
     }
-    Ok(theme)
+    Theme::parse(&store::written(&theme, &others)).map_err(|error| error.to_string())
 }

@@ -6,6 +6,7 @@ use solanum_common::theme::{Colour, Theme};
 use solanum_common::words::t;
 
 use crate::legacy;
+use crate::palette::KEYS;
 
 pub fn folders() -> [PathBuf; 2] {
     [paths::yours("themes"), paths::package("themes")]
@@ -85,6 +86,17 @@ pub fn read(name: &str) -> Result<Theme, String> {
         return legacy::read(&folder);
     }
     Theme::load(&file).map_err(|error| error.to_string())
+}
+
+pub fn written(theme: &Theme, others: &[&str]) -> String {
+    let mut text = String::new();
+    for key in ["mode"].iter().chain(&KEYS).chain(others) {
+        if let Some(value) = theme.value(key) {
+            let value = value.replace('\\', "\\\\").replace('"', "\\\"");
+            text.push_str(&format!("{key} = \"{value}\"\n"));
+        }
+    }
+    text
 }
 
 pub fn merged(file: &Theme) -> Result<Theme, String> {
