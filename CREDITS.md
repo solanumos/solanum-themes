@@ -1,6 +1,6 @@
 # Credits
 
-Every picture in `themes/*/backgrounds/` that we didn't draw ourselves, with where it comes from and its licence.
+Every picture in `package/*/files/usr/share/solanum/themes/*/backgrounds/` that we didn't draw ourselves, with where it comes from and its licence.
 
 The pictures marked **to be replaced** aren't under this repository's licence: we found no licence that lets us pass them on, and some show characters, brands or work that is still under copyright. They are here for now and will be replaced, one by one, with pictures that are free to share.
 
@@ -31,7 +31,7 @@ The pictures marked **to be replaced** aren't under this repository's licence: w
 | nord | 2-black-moon.jpg | Iceland's Vestrahorn mountain at night, with a black sphere and dotted orbit lines in the sky | Not found. It combines a photo and drawing. | None found | to be replaced | — |
 | nord | 3-city-view.jpg | A drawing: a girl with a ponytail sits at a big window over a night city, a cat on the sill, all in blues | Not found | None found | to be replaced | — |
 | nord | 4-night-hawks.jpg | Hopper's *Nighthawks* diner at night, redrawn in blue and teal | After Edward Hopper, *Nighthawks* (1942), Art Institute of Chicago, recoloured by someone unknown | Public domain in the US, since the copyright was not renewed. Elsewhere protected until the end of 2037. | to be replaced | — |
-| pitch-black | 2-dot-hands.jpg | The same picture as matte-black's `3-dot-hands.jpg` | As in matte-black | None found | to be replaced | — |
+| solanum-dark | 2-dot-hands.jpg | The same picture as matte-black's `3-dot-hands.jpg` | As in matte-black | None found | to be replaced | — |
 | retro-82 | 2-zen-boat.jpg | A painterly teal sea under a big orange sun, a figure sitting on a ruined wall. It is the middle of a wider panorama whose far left has a small boat. | Not found | None found | to be replaced | — |
 | ristretto | 2-launch.jpg | 1970s-style stripes in brown, red, orange and gold, rising from the bottom and curving out | Not found | None found | to be replaced | — |
 | ristretto | 3-color-curves.jpg | Overlapping soft curves in orange, brown and green on near-black | Not found | None found | to be replaced | — |
@@ -47,6 +47,6 @@ The pictures marked **to be replaced** aren't under this repository's licence: w
 | starship | 4-engine-cluster.jpg | The booster's ring of engines firing, seen from below against blue sky | Very likely a SpaceX photo; source not found | Not free (SpaceX) | to be replaced | — |
 | starship | 5-morning-pad.jpg | Launch towers and the stacked rocket venting steam at sunrise, the sea behind | A SpaceX photo | SpaceX, all rights reserved | to be replaced | — |
 | tokyo-night | 2-sunset-lake.jpg | A deer on a hill above a mountain lake at sunset, pine trees and pink clouds, in flat purples and pinks | Signed "Louis Coyle, louie.co.nz" in the bottom-right corner. Not traced further. | None found | to be replaced | Louis Coyle (louie.co.nz) |
-| white | 2-white.jpg | White paper-cut rings swirling around a grey centre | Not found | None found | to be replaced | — |
-| white | 3-white.jpg | Grey-white layered chevrons pointing down | Not found | None found | to be replaced | — |
-| white | 4-white.jpg | White folders and cards on a white table, from above | Not found | None found | to be replaced | — |
+| solanum-light | 2-white.jpg | White paper-cut rings swirling around a grey centre | Not found | None found | to be replaced | — |
+| solanum-light | 3-white.jpg | Grey-white layered chevrons pointing down | Not found | None found | to be replaced | — |
+| solanum-light | 4-white.jpg | White folders and cards on a white table, from above | Not found | None found | to be replaced | — |
