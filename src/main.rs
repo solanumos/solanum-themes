@@ -6,15 +6,17 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use solanum_common::log;
+use solanum_common::words::t;
 
-const USAGE: &str = "Usage: solanum-theme list
+const USAGE: &str = "Usage: solanum-theme set THEME
+       solanum-theme list
        solanum-theme current
        solanum-theme palette THEME
 
-list names every theme: Solanum's, the ones installed with it and yours in
-~/.config/solanum/themes. current names the theme in use. palette prints a
-theme's colours as JSON, each with its contrast, and the fixes that would make
-faint text readable.
+set gives every program the theme's colours. list names every theme:
+Solanum's, the ones installed with it and yours in ~/.config/solanum/themes.
+current names the theme in use. palette prints a theme's colours as JSON, each
+with its contrast, and the fixes that would make faint text readable.
 ";
 
 fn show(text: &str) -> ExitCode {
@@ -44,6 +46,27 @@ fn palette(word: &str) -> ExitCode {
     }
 }
 
+fn set(word: &str) -> ExitCode {
+    let name = store::slug(word);
+    let theme = match store::load(&name) {
+        Ok(theme) => theme,
+        Err(error) => return failed(&error),
+    };
+    let _held = match switch::lock() {
+        Ok(file) => file,
+        Err(error) => return failed(&t("the theme lock can't be taken: %s", &[&error])),
+    };
+    match switch::apply(&name, &theme) {
+        Ok(problems) => {
+            for problem in problems {
+                eprintln!("{problem}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => failed(&error),
+    }
+}
+
 fn current() -> ExitCode {
     show(&format!("{}\n", store::pretty(&switch::current())))
 }
@@ -56,6 +79,7 @@ fn main() -> ExitCode {
         .collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
+        ["set", name] => set(name),
         ["list"] => list(),
         ["current"] => current(),
         ["palette", name] => palette(name),

@@ -10,4 +10,5 @@ name = "solanum-theme"
 path = "src/main.rs"
 
 [dependencies]
+libc = "0.2.169"
 solanum-common = { path = "../solanum-common" }

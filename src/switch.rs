@@ -1,10 +1,20 @@
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io;
+use std::os::fd::AsRawFd;
+use std::path::{Path, PathBuf};
 
+use solanum_common::theme::Theme;
+use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
 use crate::store;
 
+const MOST: u64 = 1 << 20;
 const DEFAULT: &str = "solanum-dark";
+
+pub fn state() -> PathBuf {
+    paths::state().join("themes")
+}
 
 pub fn link() -> PathBuf {
     paths::state().join("theme")
@@ -16,4 +26,120 @@ pub fn current() -> String {
         .ok()
         .filter(|name| store::valid(name))
         .unwrap_or_else(|| DEFAULT.to_string())
+}
+
+pub fn lock() -> io::Result<File> {
+    fs::create_dir_all(state())?;
+    let file = File::options()
+        .create(true)
+        .append(true)
+        .open(state().join(".lock"))?;
+    while unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+    Ok(file)
+}
+
+fn numbers() -> Vec<u64> {
+    let Ok(entries) = fs::read_dir(state()) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            name.bytes()
+                .all(|byte| byte.is_ascii_digit())
+                .then(|| name.parse().ok())?
+        })
+        .collect()
+}
+
+fn shown() -> Option<u64> {
+    let target = fs::read_link(link()).ok()?;
+    let name = target.strip_prefix("themes").ok()?.to_str()?;
+    name.parse().ok()
+}
+
+fn templates() -> Vec<PathBuf> {
+    let root = Path::new(paths::SHARE).join("templates");
+    let mut found = Vec::new();
+    let mut folders = vec![(root.clone(), 0)];
+    while let Some((folder, depth)) = folders.pop() {
+        let Ok(entries) = fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            match fs::metadata(&path) {
+                Ok(info) if info.is_dir() && depth < 8 => folders.push((path, depth + 1)),
+                Ok(info) if info.is_file() && depth > 0 => {
+                    if let Ok(relative) = path.strip_prefix(&root) {
+                        found.push(relative.to_path_buf());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+fn fill(theme: &Theme, into: &Path) -> Vec<String> {
+    let root = Path::new(paths::SHARE).join("templates");
+    let mut problems = Vec::new();
+    for relative in templates() {
+        let template = root.join(&relative);
+        let filled = atomic::read_text(&template, MOST)
+            .map_err(|error| error.to_string())
+            .and_then(|text| theme.fill(&text).map_err(|error| error.to_string()));
+        let target = into.join(&relative);
+        let written = filled.and_then(|text| {
+            let folder = target.parent().unwrap_or(into);
+            fs::create_dir_all(folder)
+                .and_then(|()| fs::write(&target, text))
+                .map_err(|error| error.to_string())
+        });
+        if let Err(error) = written {
+            problems.push(t("%s is left out: %s", &[&template.display(), &error]));
+        }
+    }
+    problems
+}
+
+fn settle(folder: &Path) -> io::Result<()> {
+    let handle = File::open(folder)?;
+    if unsafe { libc::syncfs(handle.as_raw_fd()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
+    let before = shown();
+    let number = numbers().into_iter().chain(before).max().unwrap_or(0) + 1;
+    let into = state().join(number.to_string());
+    let failed = |error: io::Error| {
+        t(
+            "the theme can't be filled into %s: %s",
+            &[&into.display(), &error],
+        )
+    };
+    fs::create_dir_all(into.join("themes")).map_err(failed)?;
+    let problems = fill(theme, &into);
+    fs::write(into.join("themes/name"), format!("{name}\n")).map_err(failed)?;
+    settle(&into).map_err(failed)?;
+    let target = Path::new("themes").join(number.to_string());
+    atomic::link(&target, &link())
+        .map_err(|error| t("the theme link can't change: %s", &[&error]))?;
+    for old in numbers() {
+        if old != number && Some(old) != before {
+            let _ = fs::remove_dir_all(state().join(old.to_string()));
+        }
+    }
+    Ok(problems)
 }
