@@ -16,7 +16,7 @@ pub fn marked() -> bool {
     mark().exists()
 }
 
-fn editors() -> bool {
+pub fn editors() -> bool {
     static EDITORS: OnceLock<bool> = OnceLock::new();
     *EDITORS.get_or_init(|| {
         Conf::load("themes", "follow.conf")
@@ -31,12 +31,12 @@ pub fn now() -> Vec<String> {
     let mut problems = Vec::new();
     if editors() {
         problems.extend(zed::follow());
+        problems.extend(vscode::settings(&switch::current()));
     }
     problems.extend(firefox::follow(browsers));
     if browsers {
         problems.extend(chromium::follow());
     }
-    problems.extend(vscode::settings(&switch::current()));
     apps::nudge();
     let _ = fs::remove_file(mark());
     problems

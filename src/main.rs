@@ -164,7 +164,9 @@ fn follow() -> ExitCode {
     match held.and_then(|_held| switch::follow()) {
         Ok(problems) => {
             problems.iter().for_each(|problem| say(problem));
-            vscode::refresh().iter().for_each(|problem| say(problem));
+            if slow::editors() {
+                vscode::refresh().iter().for_each(|problem| say(problem));
+            }
             ExitCode::SUCCESS
         }
         Err(error) => {
