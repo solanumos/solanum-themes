@@ -4,7 +4,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use solanum_common::theme::Theme;
 use solanum_common::words::t;
@@ -14,6 +14,7 @@ use crate::{reload, slow, store, toolkits};
 
 const MOST: u64 = 1 << 20;
 const DEFAULT: &str = "solanum-dark";
+const WAIT: u64 = 60;
 
 pub fn state() -> PathBuf {
     paths::state().join("themes")
@@ -62,11 +63,26 @@ pub fn lock() -> io::Result<File> {
         .create(true)
         .append(true)
         .open(state().join(".lock"))?;
-    while unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } != 0 {
+    let started = Instant::now();
+    let mut said = false;
+    while unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         let error = io::Error::last_os_error();
-        if error.kind() != io::ErrorKind::Interrupted {
+        if !matches!(
+            error.kind(),
+            io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+        ) {
             return Err(error);
         }
+        let waited = started.elapsed().as_secs();
+        if waited >= WAIT {
+            let text = t("another switch held it for %d seconds", &[&WAIT]);
+            return Err(io::Error::new(io::ErrorKind::TimedOut, text));
+        }
+        if waited >= 1 && !said {
+            eprintln!("{}", t("Waiting for another switch to finish", &[]));
+            said = true;
+        }
+        thread::sleep(Duration::from_millis(50));
     }
     Ok(file)
 }
