@@ -1,0 +1,13 @@
+[package]
+name = "solanum-themes"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[[bin]]
+name = "solanum-theme"
+path = "src/main.rs"
+
+[dependencies]
+solanum-common = { path = "../solanum-common" }
