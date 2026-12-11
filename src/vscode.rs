@@ -10,9 +10,12 @@ use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
 use crate::apps::installed;
+use crate::jsonc;
 use crate::store;
+use crate::toolkits::{config, yours};
 
 const TEMPLATE: &str = include_str!("vscode.json");
+const KEY: &str = "workbench.colorTheme";
 const PREFIX: &str = "Solanum ";
 const DATE: u16 = (40 << 9) | (1 << 5) | 1;
 const MANIFEST: &str = r#"<?xml version="1.0" encoding="utf-8"?>
@@ -44,16 +47,19 @@ const TYPES: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 
 struct Editor {
     command: &'static str,
+    settings: &'static str,
     extensions: &'static str,
 }
 
 const EDITORS: [Editor; 2] = [
     Editor {
         command: "code",
+        settings: "Code/User/settings.json",
         extensions: ".vscode/extensions",
     },
     Editor {
         command: "codium",
+        settings: "VSCodium/User/settings.json",
         extensions: ".vscode-oss/extensions",
     },
 ];
@@ -310,6 +316,62 @@ pub fn refresh() -> Vec<String> {
             problems.push(t("%s didn't take the Solanum themes", &[&editor.command]));
         } else if let Err(error) = atomic::write(&mark, format!("{sum}\n").as_bytes()) {
             problems.push(t("%s can't be written: %s", &[&mark.display(), &error]));
+        }
+    }
+    problems
+}
+
+fn quoted(text: &str) -> String {
+    serde_json::to_string(text).unwrap_or_default()
+}
+
+fn chosen(text: &str, label: &str) -> Option<String> {
+    let pair = format!("{}: {}", quoted(KEY), quoted(label));
+    if text.trim().is_empty() {
+        return Some(format!("{{\n    {pair}\n}}\n"));
+    }
+    let (open, found) = jsonc::members(text)?;
+    let Some(member) = found.iter().rev().find(|member| member.name == KEY) else {
+        let end = if found.is_empty() { "\n" } else { "," };
+        return Some(format!(
+            "{}\n    {pair}{end}{}",
+            &text[..=open],
+            &text[open + 1..]
+        ));
+    };
+    let value = member.text.as_deref()?;
+    let ours = value.is_empty() || value.starts_with(PREFIX);
+    (ours && value != label).then(|| {
+        format!(
+            "{}{}{}",
+            &text[..member.start],
+            quoted(label),
+            &text[member.end..]
+        )
+    })
+}
+
+pub fn settings(name: &str) -> Vec<String> {
+    let label = label(name);
+    let mut problems = Vec::new();
+    for editor in editors() {
+        let path = config().join(editor.settings);
+        let text = match yours(&path) {
+            Ok(text) => text,
+            Err(problem) => {
+                problems.push(problem);
+                continue;
+            }
+        };
+        let Some(changed) = chosen(&text, &label) else {
+            continue;
+        };
+        let written = path
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| atomic::write(&path, changed.as_bytes()));
+        if let Err(error) = written {
+            problems.push(t("%s can't be written: %s", &[&path.display(), &error]));
         }
     }
     problems

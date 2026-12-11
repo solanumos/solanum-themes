@@ -5,7 +5,7 @@ use solanum_common::config::Conf;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, run};
 
-use crate::{apps, chromium, firefox, switch, zed};
+use crate::{apps, chromium, firefox, switch, vscode, zed};
 
 fn mark() -> PathBuf {
     switch::state().join(".following")
@@ -23,6 +23,7 @@ pub fn now() -> Vec<String> {
     if browsers {
         problems.extend(chromium::follow());
     }
+    problems.extend(vscode::settings(&switch::current()));
     apps::nudge();
     let _ = fs::remove_file(mark());
     problems
