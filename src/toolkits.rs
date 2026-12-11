@@ -7,7 +7,7 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::switch;
+use crate::{ini, switch};
 
 const INTERFACE: &str = "org.gnome.desktop.interface";
 
@@ -95,6 +95,35 @@ fn gtk(theme: &Theme) -> Vec<String> {
     problems
 }
 
+fn qt(theme: &Theme) -> Vec<String> {
+    let scheme = filled("qt-colors.conf").to_string_lossy().into_owned();
+    let icons = icons(theme).unwrap_or("Adwaita");
+    let mut problems = Vec::new();
+    for (folder, file) in [("qt5ct", "qt5ct.conf"), ("qt6ct", "qt6ct.conf")] {
+        let path = config().join(folder).join(file);
+        let text = atomic::read_text(&path, 1 << 20).unwrap_or_default();
+        let fresh = text.trim().is_empty();
+        if !fresh && ini::value(&text, "Appearance", "color_scheme_path") != Some(scheme.as_str()) {
+            continue;
+        }
+        let mut text = ini::set(&text, "Appearance", "color_scheme_path", &scheme);
+        text = ini::set(&text, "Appearance", "custom_palette", "true");
+        text = ini::set(&text, "Appearance", "icon_theme", icons);
+        if fresh {
+            text = ini::set(&text, "Appearance", "style", "Fusion");
+            text = ini::set(&text, "Appearance", "standard_dialogs", "default");
+        }
+        let written = fs::create_dir_all(config().join(folder))
+            .and_then(|()| atomic::write(&path, text.as_bytes()));
+        if let Err(error) = written {
+            problems.push(t("%s can't be written: %s", &[&path.display(), &error]));
+        }
+    }
+    problems
+}
+
 pub fn all(theme: &Theme) -> Vec<String> {
-    gtk(theme)
+    let mut problems = gtk(theme);
+    problems.extend(qt(theme));
+    problems
 }

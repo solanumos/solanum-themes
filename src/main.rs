@@ -1,3 +1,4 @@
+mod ini;
 mod palette;
 mod reload;
 mod store;
