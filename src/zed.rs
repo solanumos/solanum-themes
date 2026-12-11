@@ -6,7 +6,7 @@ use solanum_common::{fs as atomic, paths};
 
 use crate::apps::installed;
 use crate::jsonc::{skip, string};
-use crate::toolkits::{config, relinked, yours};
+use crate::toolkits::{config, filled, yours};
 
 const SETTING: &str = "\n  \"theme\": \"Solanum\"";
 
@@ -79,15 +79,28 @@ fn settings() -> Option<String> {
         .map(|error| t("%s can't be written: %s", &[&path.display(), &error]))
 }
 
+fn theme() -> Option<String> {
+    let data = match atomic::read(&filled("zed.json"), 1 << 20) {
+        Ok(data) => data,
+        Err(error) => return Some(t("Zed's theme can't be read: %s", &[&error])),
+    };
+    let folder = config().join("zed/themes");
+    let path = folder.join("solanum.json");
+    if atomic::read(&path, 1 << 20).is_ok_and(|now| now == data) {
+        return None;
+    }
+    fs::create_dir_all(&folder)
+        .and_then(|()| atomic::write(&path, &data))
+        .err()
+        .map(|error| t("%s can't be written: %s", &[&path.display(), &error]))
+}
+
 pub fn follow() -> Vec<String> {
     if !present() {
         return Vec::new();
     }
     let mut problems = Vec::new();
-    problems.extend(relinked(
-        "zed.json",
-        &config().join("zed/themes/solanum.json"),
-    ));
+    problems.extend(theme());
     problems.extend(settings());
     problems
 }
