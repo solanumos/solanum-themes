@@ -45,7 +45,9 @@ cut short, fills the theme again for templates that changed and gives Zed,
 Firefox and closed Chromium, Chrome, Brave and Helium profiles the theme, the
 browsers unless browsers=no in ~/.config/solanum/themes/follow.conf. After a
 switch, follow runs apart, so set doesn't wait for it. Neovim follows through
-LazyVim, or with colorscheme solanum in a config of your own.";
+LazyVim, or with colorscheme solanum in a config of your own. VS Code and
+VSCodium follow through one extension, Solanum themes, unless you picked a
+theme of your own in them.";
 
 fn show(text: &str) -> ExitCode {
     let _ = std::io::stdout().write_all(text.as_bytes());
