@@ -117,7 +117,11 @@ fn templates() -> Vec<PathBuf> {
 }
 
 fn own(folder: Option<&Path>, relative: &Path) -> Option<PathBuf> {
-    let file = folder?.join(relative.strip_prefix("themes").ok()?);
+    let name = relative.strip_prefix("themes").ok()?;
+    if name != Path::new("btop.theme") {
+        return None;
+    }
+    let file = folder?.join(name);
     file.is_file().then_some(file)
 }
 
@@ -126,12 +130,10 @@ fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Vec<String> {
     let mut problems = Vec::new();
     for relative in templates() {
         let template = root.join(&relative);
-        let filled = match own(folder, &relative) {
-            Some(file) => atomic::read_text(&file, MOST).map_err(|error| error.to_string()),
-            None => atomic::read_text(&template, MOST)
-                .map_err(|error| error.to_string())
-                .and_then(|text| theme.fill(&text).map_err(|error| error.to_string())),
-        };
+        let source = own(folder, &relative).unwrap_or_else(|| template.clone());
+        let filled = atomic::read_text(&source, MOST)
+            .map_err(|error| error.to_string())
+            .and_then(|text| theme.fill(&text).map_err(|error| error.to_string()));
         let target = into.join(&relative);
         let written = filled.and_then(|text| {
             let folder = target.parent().unwrap_or(into);
