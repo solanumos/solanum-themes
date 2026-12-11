@@ -1,3 +1,4 @@
+mod apps;
 mod ini;
 mod kde;
 mod palette;

@@ -7,7 +7,7 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::{ini, kde, switch};
+use crate::{apps, ini, kde, switch};
 
 const INTERFACE: &str = "org.gnome.desktop.interface";
 
@@ -34,12 +34,12 @@ fn ours(link: &Path) -> bool {
     fs::read_link(link).is_ok_and(|target| target.starts_with(switch::link()))
 }
 
-pub fn linked(file: &str, link: &Path) -> Option<String> {
+fn link_as(file: &str, link: &Path, poke: bool) -> Option<String> {
     let target = filled(file);
     if link.symlink_metadata().is_ok() && !ours(link) {
         return None;
     }
-    if fs::read_link(link).is_ok_and(|now| now == target) {
+    if !poke && fs::read_link(link).is_ok_and(|now| now == target) {
         return None;
     }
     let made = match link.parent() {
@@ -48,6 +48,14 @@ pub fn linked(file: &str, link: &Path) -> Option<String> {
     };
     made.err()
         .map(|error| t("%s can't be linked: %s", &[&link.display(), &error]))
+}
+
+pub fn linked(file: &str, link: &Path) -> Option<String> {
+    link_as(file, link, false)
+}
+
+pub fn relinked(file: &str, link: &Path) -> Option<String> {
+    link_as(file, link, true)
 }
 
 fn gsettings(args: &[&str]) -> Option<String> {
@@ -126,5 +134,6 @@ pub fn all(theme: &Theme) -> Vec<String> {
     let mut problems = gtk(theme);
     problems.extend(qt(theme));
     problems.extend(kde::follow());
+    problems.extend(apps::follow());
     problems
 }
