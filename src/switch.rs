@@ -135,27 +135,21 @@ fn own(folder: Option<&Path>, relative: &Path) -> Option<PathBuf> {
     (brought && file.is_file()).then_some(file)
 }
 
-fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Vec<String> {
+fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Result<(), String> {
     let root = Path::new(paths::SHARE).join("templates");
-    let mut problems = Vec::new();
     for relative in templates() {
-        let template = root.join(&relative);
-        let source = own(folder, &relative).unwrap_or_else(|| template.clone());
-        let filled = atomic::read_text(&source, MOST)
-            .map_err(|error| error.to_string())
-            .and_then(|text| theme.fill(&text).map_err(|error| error.to_string()));
+        let source = own(folder, &relative).unwrap_or_else(|| root.join(&relative));
+        let failed = |error: String| t("%s can't be filled: %s", &[&source.display(), &error]);
+        let text = atomic::read_text(&source, MOST).map_err(|error| failed(error.to_string()))?;
+        let filled = theme
+            .fill(&text)
+            .map_err(|error| failed(error.to_string()))?;
         let target = into.join(&relative);
-        let written = filled.and_then(|text| {
-            let folder = target.parent().unwrap_or(into);
-            fs::create_dir_all(folder)
-                .and_then(|()| fs::write(&target, text))
-                .map_err(|error| error.to_string())
-        });
-        if let Err(error) = written {
-            problems.push(t("%s is left out: %s", &[&template.display(), &error]));
-        }
+        fs::create_dir_all(target.parent().unwrap_or(into))
+            .and_then(|()| fs::write(&target, filled))
+            .map_err(|error| failed(error.to_string()))?;
     }
-    problems
+    Ok(())
 }
 
 fn fingerprint() -> String {
@@ -196,7 +190,15 @@ pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
         )
     };
     fs::create_dir_all(into.join("themes")).map_err(failed)?;
-    let mut problems = fill(theme, store::folder(name).as_deref(), &into);
+    if let Err(error) = fill(theme, store::folder(name).as_deref(), &into) {
+        let _ = fs::remove_dir_all(&into);
+        let _ = fs::remove_file(mark(".pending"));
+        return Err(t(
+            "%s isn't switched in: %s",
+            &[&store::pretty(name), &error],
+        ));
+    }
+    let mut problems = Vec::new();
     fs::write(into.join("themes/name"), format!("{name}\n")).map_err(failed)?;
     fs::write(into.join("themes/filled"), fingerprint()).map_err(failed)?;
     settle(&into).map_err(failed)?;
