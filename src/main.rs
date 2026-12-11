@@ -13,11 +13,13 @@ const USAGE: &str = "Usage: solanum-theme set THEME
        solanum-theme list
        solanum-theme current
        solanum-theme palette THEME
+       solanum-theme follow
 
 set gives every program the theme's colours. list names every theme:
 Solanum's, the ones installed with it and yours in ~/.config/solanum/themes.
 current names the theme in use. palette prints a theme's colours as JSON, each
-with its contrast, and the fixes that would make faint text readable.
+with its contrast, and the fixes that would make faint text readable. follow,
+at login, finishes a switch that was cut short.
 ";
 
 fn show(text: &str) -> ExitCode {
@@ -47,17 +49,8 @@ fn palette(word: &str) -> ExitCode {
     }
 }
 
-fn set(word: &str) -> ExitCode {
-    let name = store::slug(word);
-    let theme = match store::load(&name) {
-        Ok(theme) => theme,
-        Err(error) => return failed(&error),
-    };
-    let _held = match switch::lock() {
-        Ok(file) => file,
-        Err(error) => return failed(&t("the theme lock can't be taken: %s", &[&error])),
-    };
-    match switch::apply(&name, &theme) {
+fn finish(done: Result<Vec<String>, String>) -> ExitCode {
+    match done {
         Ok(problems) => {
             for problem in problems {
                 eprintln!("{problem}");
@@ -66,6 +59,31 @@ fn set(word: &str) -> ExitCode {
         }
         Err(error) => failed(&error),
     }
+}
+
+fn held() -> Result<std::fs::File, ExitCode> {
+    switch::lock().map_err(|error| failed(&t("the theme lock can't be taken: %s", &[&error])))
+}
+
+fn set(word: &str) -> ExitCode {
+    let name = store::slug(word);
+    let theme = match store::load(&name) {
+        Ok(theme) => theme,
+        Err(error) => return failed(&error),
+    };
+    let _held = match held() {
+        Ok(file) => file,
+        Err(code) => return code,
+    };
+    finish(switch::apply(&name, &theme))
+}
+
+fn follow() -> ExitCode {
+    let _held = match held() {
+        Ok(file) => file,
+        Err(code) => return code,
+    };
+    finish(switch::follow())
 }
 
 fn current() -> ExitCode {
@@ -83,6 +101,7 @@ fn main() -> ExitCode {
         ["set", name] => set(name),
         ["list"] => list(),
         ["current"] => current(),
+        ["follow"] => follow(),
         ["palette", name] => palette(name),
         ["-h" | "--help"] => show(USAGE),
         _ => {

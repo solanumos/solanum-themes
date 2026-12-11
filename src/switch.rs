@@ -20,6 +20,17 @@ pub fn link() -> PathBuf {
     paths::state().join("theme")
 }
 
+fn mark(name: &str) -> PathBuf {
+    state().join(name)
+}
+
+fn pending() -> Option<String> {
+    atomic::read_text(&mark(".pending"), 256)
+        .map(|text| text.trim().to_string())
+        .ok()
+        .filter(|name| store::valid(name))
+}
+
 pub fn current() -> String {
     atomic::read_text(&link().join("themes/name"), 256)
         .map(|text| text.trim().to_string())
@@ -120,6 +131,8 @@ fn settle(folder: &Path) -> io::Result<()> {
 }
 
 pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
+    atomic::write(&mark(".pending"), format!("{name}\n").as_bytes())
+        .map_err(|error| t("the switch can't be marked: %s", &[&error]))?;
     let before = shown();
     let number = numbers().into_iter().chain(before).max().unwrap_or(0) + 1;
     let into = state().join(number.to_string());
@@ -140,6 +153,21 @@ pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     for old in numbers() {
         if old != number && Some(old) != before {
             let _ = fs::remove_dir_all(state().join(old.to_string()));
+        }
+    }
+    let _ = fs::remove_file(mark(".pending"));
+    Ok(problems)
+}
+
+pub fn follow() -> Result<Vec<String>, String> {
+    let mut problems = Vec::new();
+    if let Some(name) = pending() {
+        match store::load(&name) {
+            Ok(theme) => problems.extend(apply(&name, &theme)?),
+            Err(error) => {
+                problems.push(error);
+                let _ = fs::remove_file(mark(".pending"));
+            }
         }
     }
     Ok(problems)
