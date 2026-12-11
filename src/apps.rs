@@ -1,12 +1,17 @@
 use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+use std::path::PathBuf;
 
 use solanum_common::fs as atomic;
+use solanum_common::run::Limit;
 use solanum_common::words::t;
 
-use crate::toolkits::{config, linked, relinked};
+use crate::toolkits::{config, data, linked, relinked};
+
+const NEOVIM: &str =
+    "execute(\"if get(g:, 'colors_name', '') ==# 'solanum' | colorscheme solanum | endif\")";
 
 pub fn installed(program: &str) -> bool {
     let path =
@@ -54,6 +59,28 @@ fn btop() -> Vec<String> {
     problems
 }
 
+fn neovim() -> Vec<String> {
+    let mut problems = Vec::new();
+    problems.extend(linked(
+        "nvim.lua",
+        &data().join("nvim/site/colors/solanum.lua"),
+    ));
+    let Some(runtime) = env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else {
+        return problems;
+    };
+    let Ok(entries) = fs::read_dir(runtime) else {
+        return problems;
+    };
+    for entry in entries.flatten() {
+        let named = entry.file_name().to_string_lossy().starts_with("nvim.");
+        if named && entry.file_type().is_ok_and(|kind| kind.is_socket()) {
+            let socket = entry.path().to_string_lossy().into_owned();
+            let _ = Limit::secs(3).capture("nvim", &["--server", &socket, "--remote-expr", NEOVIM]);
+        }
+    }
+    problems
+}
+
 pub fn follow() -> Vec<String> {
     let mut problems = Vec::new();
     if installed("btop") {
@@ -67,6 +94,9 @@ pub fn follow() -> Vec<String> {
     }
     if installed("foot") {
         problems.extend(linked("foot.ini", &config().join("foot/foot.ini")));
+    }
+    if installed("nvim") {
+        problems.extend(neovim());
     }
     if installed("alacritty") {
         problems.extend(relinked(
