@@ -3,6 +3,7 @@ mod firefox;
 mod ini;
 mod kde;
 mod legacy;
+mod own;
 mod palette;
 mod reload;
 mod slow;
@@ -20,14 +21,18 @@ use solanum_common::words::t;
 const USAGE: &str = "Usage: solanum-theme set THEME
        solanum-theme list
        solanum-theme current
+       solanum-theme make NAME BACKGROUND FOREGROUND ACCENT
        solanum-theme palette THEME
+       solanum-theme palette BACKGROUND FOREGROUND ACCENT
        solanum-theme follow
 
 set gives every program the theme's colours; when several switches wait, only
 the last one asked for runs. list names every theme: Solanum's, the ones
 installed with it and yours in ~/.config/solanum/themes. current names the
-theme in use. palette prints a theme's colours as JSON, each with its
-contrast, and the fixes that would make faint text readable. follow, at
+theme in use. make makes a theme of your own from three colours like #RRGGBB:
+the rest are worked out, and dark or light follows from the background.
+palette prints a theme's colours as JSON, each with its contrast, and the
+fixes that would make faint text readable. follow, at
 login and when a package brings new templates, finishes a switch that was cut
 short, fills the theme again for templates that changed and gives Zed and
 Firefox the theme, Firefox unless browsers=no in
@@ -59,6 +64,36 @@ fn palette(word: &str) -> ExitCode {
     match store::load(&name) {
         Ok(theme) => show(&palette::json(&name, &theme)),
         Err(error) => failed(&error),
+    }
+}
+
+fn three(words: &[&str]) -> ExitCode {
+    match own::three(words) {
+        Some([background, foreground, accent]) => show(&palette::json(
+            "",
+            &solanum_common::theme::palette(background, foreground, accent),
+        )),
+        None => failed(&t(
+            "%s aren't three colours like #RRGGBB",
+            &[&words.join(" ")],
+        )),
+    }
+}
+
+fn made(done: Result<String, String>) -> ExitCode {
+    match done {
+        Ok(text) => show(&format!("{text}\n")),
+        Err(error) => failed(&error),
+    }
+}
+
+fn make(name: &str, words: &[&str]) -> ExitCode {
+    match own::three(words) {
+        Some(colours) => made(own::make(name, colours)),
+        None => failed(&t(
+            "%s aren't three colours like #RRGGBB",
+            &[&words.join(" ")],
+        )),
     }
 }
 
@@ -126,6 +161,8 @@ fn main() -> ExitCode {
         ["current"] => current(),
         ["follow"] => follow(),
         ["palette", name] => palette(name),
+        ["palette", rest @ ..] if rest.len() == 3 => three(rest),
+        ["make", name, rest @ ..] if rest.len() == 3 => make(name, rest),
         ["-h" | "--help"] => show(USAGE),
         _ => {
             eprint!("{USAGE}");
