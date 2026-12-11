@@ -2,7 +2,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use solanum_common::fs as atomic;
 use solanum_common::run::Limit;
@@ -22,6 +22,18 @@ pub fn installed(program: &str) -> bool {
     })
 }
 
+fn takes(process: &Path, signal: libc::c_int) -> bool {
+    let status = fs::read_to_string(process.join("status")).unwrap_or_default();
+    let bit = 1u64 << (signal - 1);
+    status.lines().any(|line| {
+        let mask = line
+            .strip_prefix("SigBlk:")
+            .or_else(|| line.strip_prefix("SigCgt:"));
+        mask.and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+            .is_some_and(|mask| mask & bit != 0)
+    })
+}
+
 pub fn signal(program: &str, signal: libc::c_int) {
     let owner = unsafe { libc::geteuid() };
     let Ok(entries) = fs::read_dir("/proc") else {
@@ -35,7 +47,7 @@ pub fn signal(program: &str, signal: libc::c_int) {
             continue;
         }
         let name = fs::read_to_string(entry.path().join("comm")).unwrap_or_default();
-        if name.trim_end() == program {
+        if name.trim_end() == program && takes(&entry.path(), signal) {
             unsafe {
                 libc::kill(pid, signal);
             }
