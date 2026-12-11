@@ -7,7 +7,7 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::store;
+use crate::{reload, store};
 
 const MOST: u64 = 1 << 20;
 const DEFAULT: &str = "solanum-dark";
@@ -130,12 +130,13 @@ pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
         )
     };
     fs::create_dir_all(into.join("themes")).map_err(failed)?;
-    let problems = fill(theme, &into);
+    let mut problems = fill(theme, &into);
     fs::write(into.join("themes/name"), format!("{name}\n")).map_err(failed)?;
     settle(&into).map_err(failed)?;
     let target = Path::new("themes").join(number.to_string());
     atomic::link(&target, &link())
         .map_err(|error| t("the theme link can't change: %s", &[&error]))?;
+    problems.extend(reload::all());
     for old in numbers() {
         if old != number && Some(old) != before {
             let _ = fs::remove_dir_all(state().join(old.to_string()));

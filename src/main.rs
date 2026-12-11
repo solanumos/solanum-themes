@@ -1,4 +1,5 @@
 mod palette;
+mod reload;
 mod store;
 mod switch;
 
