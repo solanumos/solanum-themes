@@ -135,12 +135,32 @@ fn own(folder: Option<&Path>, relative: &Path) -> Option<PathBuf> {
     (brought && file.is_file()).then_some(file)
 }
 
-fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Result<(), String> {
+const START: u64 = 0xcbf2_9ce4_8422_2325;
+
+fn hashed(mut hash: u64, relative: &Path, data: &[u8]) -> u64 {
+    let name = relative.as_os_str().as_encoded_bytes();
+    for byte in name.iter().chain(&[0]).chain(data).chain(&[0]) {
+        hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Result<String, String> {
     let root = Path::new(paths::SHARE).join("templates");
+    let mut hash = START;
     for relative in templates() {
-        let source = own(folder, &relative).unwrap_or_else(|| root.join(&relative));
-        let failed = |error: String| t("%s can't be filled: %s", &[&source.display(), &error]);
-        let text = atomic::read_text(&source, MOST).map_err(|error| failed(error.to_string()))?;
+        let template = root.join(&relative);
+        let source = own(folder, &relative);
+        let shown = source.as_deref().unwrap_or(&template).display();
+        let failed = |error: String| t("%s can't be filled: %s", &[&shown, &error]);
+        let data = atomic::read(&template, MOST).map_err(|error| failed(error.to_string()))?;
+        hash = hashed(hash, &relative, &data);
+        let text = match &source {
+            Some(file) => {
+                atomic::read_text(file, MOST).map_err(|error| failed(error.to_string()))?
+            }
+            None => String::from_utf8_lossy(&data).into_owned(),
+        };
         let filled = theme
             .fill(&text)
             .map_err(|error| failed(error.to_string()))?;
@@ -149,19 +169,15 @@ fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Result<(), String>
             .and_then(|()| fs::write(&target, filled))
             .map_err(|error| failed(error.to_string()))?;
     }
-    Ok(())
+    Ok(format!("{hash:016x}\n"))
 }
 
 fn fingerprint() -> String {
     let root = Path::new(paths::SHARE).join("templates");
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for relative in templates() {
-        let data = atomic::read(&root.join(&relative), MOST).unwrap_or_default();
-        let name = relative.as_os_str().as_encoded_bytes();
-        for byte in name.iter().chain(&[0]).chain(&data).chain(&[0]) {
-            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
-        }
-    }
+    let hash = templates().iter().fold(START, |hash, relative| {
+        let data = atomic::read(&root.join(relative), MOST).unwrap_or_default();
+        hashed(hash, relative, &data)
+    });
     format!("{hash:016x}\n")
 }
 
@@ -190,17 +206,20 @@ pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
         )
     };
     fs::create_dir_all(into.join("themes")).map_err(failed)?;
-    if let Err(error) = fill(theme, store::folder(name).as_deref(), &into) {
-        let _ = fs::remove_dir_all(&into);
-        let _ = fs::remove_file(mark(".pending"));
-        return Err(t(
-            "%s isn't switched in: %s",
-            &[&store::pretty(name), &error],
-        ));
-    }
+    let filled = match fill(theme, store::folder(name).as_deref(), &into) {
+        Ok(filled) => filled,
+        Err(error) => {
+            let _ = fs::remove_dir_all(&into);
+            let _ = fs::remove_file(mark(".pending"));
+            return Err(t(
+                "%s isn't switched in: %s",
+                &[&store::pretty(name), &error],
+            ));
+        }
+    };
     let mut problems = Vec::new();
     fs::write(into.join("themes/name"), format!("{name}\n")).map_err(failed)?;
-    fs::write(into.join("themes/filled"), fingerprint()).map_err(failed)?;
+    fs::write(into.join("themes/filled"), filled).map_err(failed)?;
     settle(&into).map_err(failed)?;
     let target = Path::new("themes").join(number.to_string());
     atomic::link(&target, &link())
