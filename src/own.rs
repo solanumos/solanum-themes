@@ -1,10 +1,12 @@
 use std::fs;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 
-use solanum_common::theme::{Colour, palette};
+use solanum_common::theme::{Colour, Theme, palette};
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
+use crate::palette::KEYS;
 use crate::store;
 
 pub fn colour(word: &str) -> Option<Colour> {
@@ -54,4 +56,94 @@ pub fn make(word: &str, [background, foreground, accent]: [Colour; 3]) -> Result
         "Made %s in %s",
         &[&store::pretty(&name), &folder.display()],
     ))
+}
+
+pub fn changes<'a>(words: &[&'a str]) -> Result<Vec<(&'a str, Colour)>, String> {
+    let mut found = Vec::new();
+    for word in words {
+        let change = word.split_once('=').and_then(|(key, value)| {
+            let key = KEYS.iter().copied().find(|each| *each == key)?;
+            Some((key, colour(value)?))
+        });
+        let Some(change) = change else {
+            return Err(t("%s isn't a change like accent=#FF8800", &[word]));
+        };
+        found.push(change);
+    }
+    Ok(found)
+}
+
+pub fn changed(source: &Theme, changes: &[(&str, Colour)]) -> Result<Theme, String> {
+    let given = |key: &str| {
+        changes
+            .iter()
+            .rev()
+            .find(|(each, _)| *each == key)
+            .map(|(_, colour)| *colour)
+    };
+    let before = store::merged(source)?;
+    let mut theme = source.clone();
+    if let Some(background) = given("bg").filter(|now| now.dark() != before.colour("bg").dark()) {
+        let other = if background.dark() {
+            Colour::WHITE
+        } else {
+            Colour::BLACK
+        };
+        let foreground = given("fg").unwrap_or(other);
+        let accent =
+            given("accent").unwrap_or_else(|| before.colour("accent").readable(background, 3.0));
+        let made = palette(background, foreground, accent);
+        theme = Theme::parse(&store::written(&made, &[])).map_err(|error| error.to_string())?;
+    }
+    for (key, colour) in changes {
+        theme
+            .set(key, &colour.to_string())
+            .map_err(|error| error.to_string())?;
+    }
+    store::merged(&theme)?;
+    Ok(theme)
+}
+
+fn pictures(from: &Path, into: &Path) -> io::Result<()> {
+    let preview = from.join("preview.jpg");
+    if preview.is_file() {
+        atomic::link(&preview.canonicalize()?, &into.join("preview.jpg"))?;
+    }
+    let Ok(entries) = fs::read_dir(from.join("backgrounds")) else {
+        return Ok(());
+    };
+    fs::create_dir_all(into.join("backgrounds"))?;
+    for entry in entries.flatten() {
+        let picture = entry.path().canonicalize()?;
+        atomic::link(&picture, &into.join("backgrounds").join(entry.file_name()))?;
+    }
+    Ok(())
+}
+
+pub fn copy(from: &str, word: &str, words: &[&str]) -> Result<String, String> {
+    let from = store::slug(from);
+    let theme = changed(&store::read(&from)?, &changes(words)?)?;
+    let name = fresh(word)?;
+    let folder = save(&name, &theme.to_string())?;
+    if let Some(source) = store::folder(&from) {
+        pictures(&source, &folder)
+            .map_err(|error| t("the pictures can't be linked: %s", &[&error]))?;
+    }
+    Ok(t(
+        "Made %s in %s",
+        &[&store::pretty(&name), &folder.display()],
+    ))
+}
+
+pub fn change(word: &str, words: &[&str]) -> Result<String, String> {
+    let name = store::slug(word);
+    let own = paths::yours("themes").join(&name);
+    if store::folder(&name).as_deref() != Some(own.as_path()) {
+        let text =
+            "%s isn't a theme of your own; make your own copy first: solanum-theme copy %s NAME";
+        return Err(t(text, &[&store::pretty(&name), &name]));
+    }
+    let theme = changed(&store::read(&name)?, &changes(words)?)?;
+    save(&name, &theme.to_string())?;
+    Ok(t("Changed %s", &[&store::pretty(&name)]))
 }

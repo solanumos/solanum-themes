@@ -22,7 +22,9 @@ const USAGE: &str = "Usage: solanum-theme set THEME
        solanum-theme list
        solanum-theme current
        solanum-theme make NAME BACKGROUND FOREGROUND ACCENT
-       solanum-theme palette THEME
+       solanum-theme copy THEME NAME [KEY=#RRGGBB...]
+       solanum-theme change NAME KEY=#RRGGBB...
+       solanum-theme palette THEME [KEY=#RRGGBB...]
        solanum-theme palette BACKGROUND FOREGROUND ACCENT
        solanum-theme follow
 
@@ -30,11 +32,13 @@ set gives every program the theme's colours; when several switches wait, only
 the last one asked for runs. list names every theme: Solanum's, the ones
 installed with it and yours in ~/.config/solanum/themes. current names the
 theme in use. make makes a theme of your own from three colours like #RRGGBB:
-the rest are worked out, and dark or light follows from the background.
-palette prints a theme's colours as JSON, each with its contrast, and the
-fixes that would make faint text readable. follow, at
-login and when a package brings new templates, finishes a switch that was cut
-short, fills the theme again for templates that changed and gives Zed and
+the rest are worked out, and dark or light follows from the background. copy
+makes your own copy of a theme with any colours changed, and change changes
+one of yours, set again if it's in use. KEY is bg, fg, fg-2, raise, line, dim,
+accent or color0 to color15. palette prints a theme's colours as JSON, each
+with its contrast, and the fixes that would make faint text readable. follow,
+at login and when a package brings new templates, finishes a switch that was
+cut short, fills the theme again for templates that changed and gives Zed and
 Firefox the theme, Firefox unless browsers=no in
 ~/.config/solanum/themes/follow.conf. After a switch, follow runs apart, so
 set doesn't wait for it.
@@ -59,24 +63,21 @@ fn failed(error: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn palette(word: &str) -> ExitCode {
+fn palette(words: &[&str]) -> ExitCode {
+    if let Some([background, foreground, accent]) = own::three(words) {
+        let theme = solanum_common::theme::palette(background, foreground, accent);
+        return show(&palette::json("", &theme));
+    }
+    let [word, rest @ ..] = words else {
+        return failed(USAGE);
+    };
     let name = store::slug(word);
-    match store::load(&name) {
+    let theme = store::read(&name)
+        .and_then(|source| own::changed(&source, &own::changes(rest)?))
+        .and_then(|theme| store::merged(&theme));
+    match theme {
         Ok(theme) => show(&palette::json(&name, &theme)),
         Err(error) => failed(&error),
-    }
-}
-
-fn three(words: &[&str]) -> ExitCode {
-    match own::three(words) {
-        Some([background, foreground, accent]) => show(&palette::json(
-            "",
-            &solanum_common::theme::palette(background, foreground, accent),
-        )),
-        None => failed(&t(
-            "%s aren't three colours like #RRGGBB",
-            &[&words.join(" ")],
-        )),
     }
 }
 
@@ -95,6 +96,13 @@ fn make(name: &str, words: &[&str]) -> ExitCode {
             &[&words.join(" ")],
         )),
     }
+}
+
+fn change(word: &str, words: &[&str]) -> ExitCode {
+    let done = own::change(word, words);
+    let again = done.is_ok() && switch::current() == store::slug(word);
+    let code = made(done);
+    if again { set(word) } else { code }
 }
 
 fn finish(done: Result<Vec<String>, String>) -> ExitCode {
@@ -160,9 +168,10 @@ fn main() -> ExitCode {
         ["list"] => list(),
         ["current"] => current(),
         ["follow"] => follow(),
-        ["palette", name] => palette(name),
-        ["palette", rest @ ..] if rest.len() == 3 => three(rest),
+        ["palette", rest @ ..] if !rest.is_empty() => palette(rest),
         ["make", name, rest @ ..] if rest.len() == 3 => make(name, rest),
+        ["copy", from, name, rest @ ..] => made(own::copy(from, name, rest)),
+        ["change", name, rest @ ..] if !rest.is_empty() => change(name, rest),
         ["-h" | "--help"] => show(USAGE),
         _ => {
             eprint!("{USAGE}");
