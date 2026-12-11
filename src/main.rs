@@ -1,4 +1,5 @@
 mod ini;
+mod kde;
 mod palette;
 mod reload;
 mod store;

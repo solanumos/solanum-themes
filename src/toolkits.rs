@@ -7,7 +7,7 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::{ini, switch};
+use crate::{ini, kde, switch};
 
 const INTERFACE: &str = "org.gnome.desktop.interface";
 
@@ -125,5 +125,6 @@ fn qt(theme: &Theme) -> Vec<String> {
 pub fn all(theme: &Theme) -> Vec<String> {
     let mut problems = gtk(theme);
     problems.extend(qt(theme));
+    problems.extend(kde::follow());
     problems
 }
