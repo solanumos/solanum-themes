@@ -116,14 +116,22 @@ fn templates() -> Vec<PathBuf> {
     found
 }
 
-fn fill(theme: &Theme, into: &Path) -> Vec<String> {
+fn own(folder: Option<&Path>, relative: &Path) -> Option<PathBuf> {
+    let file = folder?.join(relative.strip_prefix("themes").ok()?);
+    file.is_file().then_some(file)
+}
+
+fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Vec<String> {
     let root = Path::new(paths::SHARE).join("templates");
     let mut problems = Vec::new();
     for relative in templates() {
         let template = root.join(&relative);
-        let filled = atomic::read_text(&template, MOST)
-            .map_err(|error| error.to_string())
-            .and_then(|text| theme.fill(&text).map_err(|error| error.to_string()));
+        let filled = match own(folder, &relative) {
+            Some(file) => atomic::read_text(&file, MOST).map_err(|error| error.to_string()),
+            None => atomic::read_text(&template, MOST)
+                .map_err(|error| error.to_string())
+                .and_then(|text| theme.fill(&text).map_err(|error| error.to_string())),
+        };
         let target = into.join(&relative);
         let written = filled.and_then(|text| {
             let folder = target.parent().unwrap_or(into);
@@ -176,7 +184,7 @@ pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
         )
     };
     fs::create_dir_all(into.join("themes")).map_err(failed)?;
-    let mut problems = fill(theme, &into);
+    let mut problems = fill(theme, store::folder(name).as_deref(), &into);
     fs::write(into.join("themes/name"), format!("{name}\n")).map_err(failed)?;
     fs::write(into.join("themes/filled"), fingerprint()).map_err(failed)?;
     settle(&into).map_err(failed)?;
