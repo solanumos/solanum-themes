@@ -137,6 +137,23 @@ fn fill(theme: &Theme, into: &Path) -> Vec<String> {
     problems
 }
 
+fn fingerprint() -> String {
+    let root = Path::new(paths::SHARE).join("templates");
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for relative in templates() {
+        let data = atomic::read(&root.join(&relative), MOST).unwrap_or_default();
+        let name = relative.as_os_str().as_encoded_bytes();
+        for byte in name.iter().chain(&[0]).chain(&data).chain(&[0]) {
+            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    format!("{hash:016x}\n")
+}
+
+fn stale() -> bool {
+    atomic::read_text(&link().join("themes/filled"), 64).map_or(true, |text| text != fingerprint())
+}
+
 fn settle(folder: &Path) -> io::Result<()> {
     let handle = File::open(folder)?;
     if unsafe { libc::syncfs(handle.as_raw_fd()) } != 0 {
@@ -160,6 +177,7 @@ pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     fs::create_dir_all(into.join("themes")).map_err(failed)?;
     let mut problems = fill(theme, &into);
     fs::write(into.join("themes/name"), format!("{name}\n")).map_err(failed)?;
+    fs::write(into.join("themes/filled"), fingerprint()).map_err(failed)?;
     settle(&into).map_err(failed)?;
     let target = Path::new("themes").join(number.to_string());
     atomic::link(&target, &link())
@@ -184,6 +202,16 @@ pub fn follow() -> Result<Vec<String>, String> {
                 let _ = fs::remove_file(mark(".pending"));
             }
         }
+    } else if shown().is_some() && stale() {
+        let name = current();
+        let (name, theme) = match store::load(&name) {
+            Ok(theme) => (name, theme),
+            Err(error) => {
+                problems.push(error);
+                (DEFAULT.to_string(), store::load(DEFAULT)?)
+            }
+        };
+        problems.extend(apply(&name, &theme)?);
     }
     Ok(problems)
 }

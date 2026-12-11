@@ -20,7 +20,8 @@ the last one asked for runs. list names every theme: Solanum's, the ones
 installed with it and yours in ~/.config/solanum/themes. current names the
 theme in use. palette prints a theme's colours as JSON, each with its
 contrast, and the fixes that would make faint text readable. follow, at
-login, finishes a switch that was cut short.
+login and when a package brings new templates, finishes a switch that was cut
+short and fills the theme again for templates that changed.
 ";
 
 fn show(text: &str) -> ExitCode {
