@@ -46,10 +46,10 @@ fn readable(theme: &Theme) -> Colour {
     );
     let start = theme.colour("fg-2");
     let mut moved = start;
-    let mut share = 0.0;
-    while share < 1.0 && moved.contrast(background).min(moved.contrast(raise)) < 4.5 {
-        share += 0.01;
-        moved = start.blend(foreground, share);
+    let mut step = 0;
+    while step < 100 && moved.contrast(background).min(moved.contrast(raise)) < 4.5 {
+        step += 1;
+        moved = start.blend(foreground, f64::from(step) / 100.0);
     }
     moved
 }
@@ -78,6 +78,9 @@ pub fn read(folder: &Path) -> Result<Theme, String> {
     }
     let mut theme = palette(background, foreground, accent);
     let mut set = |key: &str, value: &str| theme.set(key, value).map_err(|error| error.to_string());
+    set("raise", &background.mix(foreground, 6).to_string())?;
+    set("dim", &background.mix(foreground, 14).to_string())?;
+    set("fg-2", &foreground.mix(background, 30).to_string())?;
     for (key, colour) in changes {
         set(key, &colour.to_string())?;
     }
