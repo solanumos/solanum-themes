@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use solanum_common::config::Conf;
 use solanum_common::words::t;
@@ -15,10 +16,22 @@ pub fn marked() -> bool {
     mark().exists()
 }
 
+fn editors() -> bool {
+    static EDITORS: OnceLock<bool> = OnceLock::new();
+    *EDITORS.get_or_init(|| {
+        Conf::load("themes", "follow.conf")
+            .yes("editors")
+            .unwrap_or(true)
+    })
+}
+
 pub fn now() -> Vec<String> {
     let settings = Conf::load("themes", "follow.conf");
     let browsers = settings.yes("browsers").unwrap_or(true);
-    let mut problems = zed::follow();
+    let mut problems = Vec::new();
+    if editors() {
+        problems.extend(zed::follow());
+    }
     problems.extend(firefox::follow(browsers));
     if browsers {
         problems.extend(chromium::follow());
