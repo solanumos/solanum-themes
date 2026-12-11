@@ -94,6 +94,12 @@ pub fn changed(source: &Theme, changes: &[(&str, Colour)]) -> Result<Theme, Stri
             given("accent").unwrap_or_else(|| before.colour("accent").readable(background, 3.0));
         let made = palette(background, foreground, accent);
         theme = Theme::parse(&store::written(&made, &[])).map_err(|error| error.to_string())?;
+        for key in source.keys() {
+            let value = source.value(key).unwrap_or("");
+            if !matches!(key, "mode" | "theme_type") && Colour::parse(value).is_none() {
+                theme.set(key, value).map_err(|error| error.to_string())?;
+            }
+        }
     }
     for (key, colour) in changes {
         theme
