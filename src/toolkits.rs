@@ -95,12 +95,21 @@ fn gtk(theme: &Theme) -> Vec<String> {
     let scheme = if dark { "prefer-dark" } else { "prefer-light" };
     let base = if dark { "Adwaita-dark" } else { "Adwaita" };
     problems.extend(gsettings(&["set", INTERFACE, "color-scheme", scheme]));
-    problems.extend(gsettings(&["set", INTERFACE, "gtk-theme", base]));
-    problems.extend(match icons(theme) {
-        Some(name) => gsettings(&["set", INTERFACE, "icon-theme", name]),
-        None => gsettings(&["reset", INTERFACE, "icon-theme"]),
-    });
+    if adwaita() {
+        problems.extend(gsettings(&["set", INTERFACE, "gtk-theme", base]));
+    }
+    if let Some(name) = icons(theme) {
+        problems.extend(gsettings(&["set", INTERFACE, "icon-theme", name]));
+    }
     problems
+}
+
+fn adwaita() -> bool {
+    Limit::secs(3)
+        .capture("gsettings", &["get", INTERFACE, "gtk-theme"])
+        .is_ok_and(|output| {
+            output.ok() && matches!(output.text().trim(), "'Adwaita'" | "'Adwaita-dark'" | "''")
+        })
 }
 
 fn qt(theme: &Theme) -> Vec<String> {
