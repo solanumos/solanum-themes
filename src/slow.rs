@@ -1,0 +1,33 @@
+use std::fs;
+use std::path::PathBuf;
+
+use solanum_common::config::Conf;
+use solanum_common::words::t;
+use solanum_common::{fs as atomic, run};
+
+use crate::{firefox, switch};
+
+fn mark() -> PathBuf {
+    switch::state().join(".following")
+}
+
+pub fn marked() -> bool {
+    mark().exists()
+}
+
+pub fn now() -> Vec<String> {
+    let settings = Conf::load("themes", "follow.conf");
+    let problems = firefox::follow(settings.yes("browsers").unwrap_or(true));
+    let _ = fs::remove_file(mark());
+    problems
+}
+
+pub fn later() -> Vec<String> {
+    if let Err(error) = atomic::write(&mark(), b"") {
+        return vec![t("the slow followers can't be marked: %s", &[&error])];
+    }
+    match run::detach("solanum-theme", &["follow"]) {
+        Ok(()) => Vec::new(),
+        Err(_) => now(),
+    }
+}

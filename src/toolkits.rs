@@ -30,7 +30,7 @@ pub fn filled(file: &str) -> PathBuf {
     switch::link().join("themes").join(file)
 }
 
-fn ours(link: &Path) -> bool {
+pub fn ours(link: &Path) -> bool {
     fs::read_link(link).is_ok_and(|target| target.starts_with(switch::link()))
 }
 

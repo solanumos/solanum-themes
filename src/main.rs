@@ -1,8 +1,10 @@
 mod apps;
+mod firefox;
 mod ini;
 mod kde;
 mod palette;
 mod reload;
+mod slow;
 mod store;
 mod switch;
 mod toolkits;
@@ -25,7 +27,9 @@ installed with it and yours in ~/.config/solanum/themes. current names the
 theme in use. palette prints a theme's colours as JSON, each with its
 contrast, and the fixes that would make faint text readable. follow, at
 login and when a package brings new templates, finishes a switch that was cut
-short and fills the theme again for templates that changed.
+short, fills the theme again for templates that changed and gives Firefox the
+theme, unless browsers=no in ~/.config/solanum/themes/follow.conf. After a
+switch, follow runs apart, so set doesn't wait for it.
 ";
 
 fn show(text: &str) -> ExitCode {
@@ -88,7 +92,10 @@ fn set(word: &str) -> ExitCode {
     if switch::overtaken(&token) {
         return ExitCode::SUCCESS;
     }
-    finish(switch::apply(&name, &theme))
+    finish(switch::apply(&name, &theme).map(|mut problems| {
+        problems.extend(slow::later());
+        problems
+    }))
 }
 
 fn follow() -> ExitCode {

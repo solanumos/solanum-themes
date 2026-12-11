@@ -9,7 +9,7 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::{reload, store, toolkits};
+use crate::{reload, slow, store, toolkits};
 
 const MOST: u64 = 1 << 20;
 const DEFAULT: &str = "solanum-dark";
@@ -225,8 +225,11 @@ pub fn follow() -> Result<Vec<String>, String> {
             }
         };
         problems.extend(apply(&name, &theme)?);
-    } else if let Ok(theme) = store::load(&current()) {
-        problems.extend(toolkits::all(&theme));
+    } else if !slow::marked() {
+        if let Ok(theme) = store::load(&current()) {
+            problems.extend(toolkits::all(&theme));
+        }
     }
+    problems.extend(slow::now());
     Ok(problems)
 }
