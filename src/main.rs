@@ -139,7 +139,9 @@ fn set(word: &str) -> ExitCode {
     if switch::overtaken(&token) {
         return ExitCode::SUCCESS;
     }
-    finish(switch::apply(&name, &theme).map(|mut problems| {
+    let applied = switch::apply(&name, &theme);
+    switch::done(&token);
+    finish(applied.map(|mut problems| {
         problems.extend(slow::later());
         problems
     }))

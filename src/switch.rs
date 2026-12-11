@@ -45,8 +45,33 @@ pub fn want() -> io::Result<String> {
     Ok(token)
 }
 
+fn asker(text: &str) -> Option<(libc::pid_t, u128)> {
+    let (pid, nanos) = text.trim().split_once('.')?;
+    Some((pid.parse().ok()?, nanos.parse().ok()?))
+}
+
+fn alive(pid: libc::pid_t) -> bool {
+    pid > 0
+        && (unsafe { libc::kill(pid, 0) } == 0
+            || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM))
+}
+
 pub fn overtaken(token: &str) -> bool {
-    atomic::read_text(&mark(".wanted"), 256).is_ok_and(|text| text != token)
+    let Some((_, mine)) = asker(token) else {
+        return false;
+    };
+    let read = |name: &str| {
+        atomic::read_text(&mark(name), 256)
+            .ok()
+            .and_then(|text| asker(&text))
+    };
+    let answered = read(".done").is_some_and(|(_, nanos)| nanos > mine);
+    let waiting = read(".wanted").is_some_and(|(pid, nanos)| nanos > mine && alive(pid));
+    answered || waiting
+}
+
+pub fn done(token: &str) {
+    let _ = atomic::write(&mark(".done"), token.as_bytes());
 }
 
 pub fn current() -> String {
