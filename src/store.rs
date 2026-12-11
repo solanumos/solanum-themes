@@ -5,6 +5,8 @@ use solanum_common::paths;
 use solanum_common::theme::{Colour, Theme};
 use solanum_common::words::t;
 
+use crate::legacy;
+
 pub fn folders() -> [PathBuf; 2] {
     [paths::yours("themes"), paths::package("themes")]
 }
@@ -78,7 +80,11 @@ pub fn read(name: &str) -> Result<Theme, String> {
             &[&pretty(name)],
         ));
     };
-    Theme::load(&folder.join("theme.toml")).map_err(|error| error.to_string())
+    let file = folder.join("theme.toml");
+    if !file.is_file() {
+        return legacy::read(&folder);
+    }
+    Theme::load(&file).map_err(|error| error.to_string())
 }
 
 pub fn merged(file: &Theme) -> Result<Theme, String> {

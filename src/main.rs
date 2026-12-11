@@ -2,6 +2,7 @@ mod apps;
 mod firefox;
 mod ini;
 mod kde;
+mod legacy;
 mod palette;
 mod reload;
 mod slow;
