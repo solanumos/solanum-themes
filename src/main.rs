@@ -8,6 +8,7 @@ mod slow;
 mod store;
 mod switch;
 mod toolkits;
+mod zed;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -27,9 +28,10 @@ installed with it and yours in ~/.config/solanum/themes. current names the
 theme in use. palette prints a theme's colours as JSON, each with its
 contrast, and the fixes that would make faint text readable. follow, at
 login and when a package brings new templates, finishes a switch that was cut
-short, fills the theme again for templates that changed and gives Firefox the
-theme, unless browsers=no in ~/.config/solanum/themes/follow.conf. After a
-switch, follow runs apart, so set doesn't wait for it.
+short, fills the theme again for templates that changed and gives Zed and
+Firefox the theme, Firefox unless browsers=no in
+~/.config/solanum/themes/follow.conf. After a switch, follow runs apart, so
+set doesn't wait for it.
 ";
 
 fn show(text: &str) -> ExitCode {
