@@ -12,7 +12,7 @@ mod switch;
 mod toolkits;
 mod zed;
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
 use solanum_common::log;
@@ -148,11 +148,25 @@ fn set(word: &str) -> ExitCode {
 }
 
 fn follow() -> ExitCode {
-    let _held = match held() {
-        Ok(file) => file,
-        Err(code) => return code,
+    let told = std::io::stderr().is_terminal();
+    let say = |text: &str| {
+        if told {
+            eprintln!("{text}");
+        } else {
+            log::warn(text);
+        }
     };
-    finish(switch::follow())
+    let held = switch::lock().map_err(|error| t("the theme lock can't be taken: %s", &[&error]));
+    match held.and_then(|_held| switch::follow()) {
+        Ok(problems) => {
+            problems.iter().for_each(|problem| say(problem));
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            say(&error);
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn current() -> ExitCode {
