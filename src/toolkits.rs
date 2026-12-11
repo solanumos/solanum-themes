@@ -1,5 +1,6 @@
 use std::env;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use solanum_common::run::Limit;
@@ -24,6 +25,18 @@ pub fn config() -> PathBuf {
 
 pub fn data() -> PathBuf {
     xdg("XDG_DATA_HOME", ".local/share")
+}
+
+pub fn yours(path: &Path) -> Result<String, String> {
+    match atomic::read(path, 1 << 20) {
+        Ok(data) => String::from_utf8(data)
+            .map_err(|_| t("%s isn't UTF-8, so it's left as it is", &[&path.display()])),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(t(
+            "%s can't be read, so it's left as it is: %s",
+            &[&path.display(), &error],
+        )),
+    }
 }
 
 pub fn filled(file: &str) -> PathBuf {
@@ -118,7 +131,13 @@ fn qt(theme: &Theme) -> Vec<String> {
     let mut problems = Vec::new();
     for (folder, file) in [("qt5ct", "qt5ct.conf"), ("qt6ct", "qt6ct.conf")] {
         let path = config().join(folder).join(file);
-        let text = atomic::read_text(&path, 1 << 20).unwrap_or_default();
+        let text = match yours(&path) {
+            Ok(text) => text,
+            Err(problem) => {
+                problems.push(problem);
+                continue;
+            }
+        };
         let fresh = text.trim().is_empty();
         if !fresh && ini::value(&text, "Appearance", "color_scheme_path") != Some(scheme.as_str()) {
             continue;

@@ -1,11 +1,10 @@
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::toolkits::{config, linked, ours};
+use crate::toolkits::{config, linked, ours, yours};
 
 const IMPORT: &str = "@import url(\"solanum.css\");";
 const PREF: &str = "user_pref(\"toolkit.legacyUserProfileCustomizations.stylesheets\", true);";
@@ -32,20 +31,20 @@ fn profiles() -> Vec<PathBuf> {
 }
 
 fn rewrite(path: &Path, change: impl Fn(&mut Vec<String>)) -> Option<String> {
-    let text = match atomic::read_text(path, 1 << 20) {
+    let text = match yours(path) {
         Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Some(t("%s can't be read: %s", &[&path.display(), &error])),
+        Err(problem) => return Some(problem),
     };
+    let ending = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let before: Vec<String> = text.lines().map(str::to_string).collect();
     let mut lines = before.clone();
     change(&mut lines);
     if lines == before {
         return None;
     }
-    let mut data = lines.join("\n");
+    let mut data = lines.join(ending);
     if !data.is_empty() {
-        data.push('\n');
+        data.push_str(ending);
     }
     let written = match path.parent() {
         Some(folder) => {

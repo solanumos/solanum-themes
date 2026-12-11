@@ -1,12 +1,11 @@
 use std::fs;
-use std::io;
 use std::os::unix::fs::PermissionsExt;
 
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
 use crate::apps::installed;
-use crate::toolkits::{config, relinked};
+use crate::toolkits::{config, relinked, yours};
 
 const SETTING: &str = "\n  \"theme\": \"Solanum\"";
 
@@ -84,10 +83,9 @@ fn unset(text: &str) -> Option<usize> {
 
 fn settings() -> Option<String> {
     let path = config().join("zed/settings.json");
-    let text = match atomic::read_text(&path, 1 << 20) {
+    let text = match yours(&path) {
         Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Some(t("%s can't be read: %s", &[&path.display(), &error])),
+        Err(problem) => return Some(problem),
     };
     let changed = if text.trim().is_empty() {
         format!("{{{SETTING}\n}}\n")

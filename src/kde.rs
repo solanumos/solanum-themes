@@ -5,7 +5,7 @@ use solanum_common::fs as atomic;
 use solanum_common::run::Limit;
 use solanum_common::words::t;
 
-use crate::toolkits::{config, data, filled, linked};
+use crate::toolkits::{config, data, filled, linked, yours};
 
 const MOST: u64 = 1 << 20;
 const LIBRARIES: [&str; 2] = ["libKF5ConfigCore.so.5", "libKF6ConfigCore.so.6"];
@@ -99,12 +99,18 @@ pub fn follow() -> Vec<String> {
         &data().join("color-schemes/Solanum.colors"),
     ));
     let globals = config().join("kdeglobals");
-    let yours = atomic::read_text(&globals, MOST).unwrap_or_default();
+    let yours = match yours(&globals) {
+        Ok(text) => text,
+        Err(problem) => return vec![problem],
+    };
     let scheme = match atomic::read_text(&filled("kde.colors"), MOST) {
         Ok(scheme) => scheme,
         Err(error) => return vec![t("the KDE colours can't be read: %s", &[&error])],
     };
-    let text = merged(&yours, &scheme);
+    let mut text = merged(&yours, &scheme);
+    if yours.contains("\r\n") {
+        text = text.replace('\n', "\r\n");
+    }
     if text != yours {
         match write(&globals, &text) {
             Ok(()) => tell(),
