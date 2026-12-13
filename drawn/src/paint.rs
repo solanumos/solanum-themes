@@ -64,6 +64,7 @@ pub(crate) struct Area {
     pub(crate) unit: f64,
     pub(crate) t: f64,
     pub(crate) least: f64,
+    pub(crate) fine: bool,
 }
 
 impl Area {
@@ -74,6 +75,7 @@ impl Area {
             unit: height as f64 / HEIGHT,
             t: 0.0,
             least: 0.0,
+            fine: true,
         }
     }
 
@@ -157,4 +159,33 @@ pub(crate) fn shaded(
             *cell = shade(x as f64 / at.width, y as f64 / at.height);
         }
     }
+}
+
+pub(crate) fn supersampled(
+    shade: impl Fn(f64, f64) -> Rgb + Sync,
+    at: Area,
+) -> impl Fn(usize, &mut [Rgb]) + Sync {
+    let k = match (at.fine, at.unit > 1.0) {
+        (false, _) => 1,
+        (true, true) => 2,
+        (true, false) => 3,
+    };
+    let side = f64::from(k);
+    let count = side * side;
+    shaded(
+        move |x, y| {
+            let mut sum = Rgb::default();
+            for sy in 0..k {
+                for sx in 0..k {
+                    let c = shade(
+                        x * at.width + (f64::from(sx) + 0.5) / side,
+                        y * at.height + (f64::from(sy) + 0.5) / side,
+                    );
+                    sum = Rgb::new(sum.r + c.r, sum.g + c.g, sum.b + c.b);
+                }
+            }
+            Rgb::new(sum.r / count, sum.g / count, sum.b / count)
+        },
+        at,
+    )
 }

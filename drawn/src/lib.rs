@@ -5,6 +5,7 @@ mod noise;
 mod paint;
 mod plates;
 mod shapes;
+mod tiles;
 
 pub use colours::{Colours, NAMES};
 pub use noise::seed;
@@ -13,7 +14,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, render};
 
-pub const STYLES: [&str; 2] = ["contours", "cubes"];
+pub const STYLES: [&str; 3] = ["contours", "cubes", "tiles"];
 
 pub const LARGEST: usize = 8192;
 
@@ -22,6 +23,7 @@ type Painter = Box<dyn Fn(usize, &mut [Rgb]) + Sync>;
 fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
     match style {
         "cubes" => Box::new(cubes::paint(colours, n, at)),
+        "tiles" => Box::new(tiles::paint(colours, n, at)),
         _ => Box::new(contours::paint(colours, n, at)),
     }
 }
