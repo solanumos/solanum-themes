@@ -8,15 +8,18 @@ use std::time::{Duration, Instant};
 
 use solanum_background::settings::Settings;
 use solanum_background::shown::{self, Pick, Shown};
-use solanum_background::{apply, lines, pictures, random, theme};
+use solanum_background::{apply, lines, pictures, random, screens, stills, theme};
 use solanum_common::run::Limit;
 use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, log, paths, words};
+use solanum_drawn::STYLES;
 
 const USAGE: &str = "Usage: solanum-background FILE
        solanum-background next
        solanum-background show
+       solanum-background draw [STYLE]
+       solanum-background keep
        solanum-background into FOLDER THEME
        solanum-background --list
        solanum-background --yours
@@ -30,6 +33,11 @@ FILE shows that picture, and next the next one along, or one at random with
 order=shuffle. show sets it all again, fitted as fit= says: fill, fit,
 stretch, centre or tile. --list names the pictures next goes through, --yours
 names yours and --current names what is shown.
+
+draw draws one in the theme's colours, in STYLE or in one picked at random:
+contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus or
+burst. keep keeps the drawing in yours for the current theme. A drawing
+changes with the theme.
 
 into writes the wallpaper's Sway lines into FOLDER as solanum-theme switches
 THEME in.
@@ -68,6 +76,7 @@ impl Now {
 }
 
 enum Failure {
+    Usage(String),
     Said(String),
 }
 
@@ -171,6 +180,7 @@ fn serially(work: impl FnOnce(&mut Now) -> Result<(), Failure>) -> ExitCode {
     let before = (now.shown.clone(), now.picks.clone());
     match work(&mut now) {
         Ok(()) => {}
+        Err(Failure::Usage(error)) => return misused(&error),
         Err(Failure::Said(error)) => return failed(&error),
     }
     if (now.shown.clone(), now.picks.clone()) != before {
@@ -188,10 +198,24 @@ fn serially(work: impl FnOnce(&mut Now) -> Result<(), Failure>) -> ExitCode {
     finish(&problems)
 }
 
+fn style(word: Option<&str>, from: &[&str]) -> Result<String, Failure> {
+    match word {
+        Some(word) if STYLES.contains(&word) => Ok(word.to_string()),
+        Some(word) => Err(Failure::Usage(t(
+            "%s isn't a style: give contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus or burst",
+            &[&word],
+        ))),
+        None => Ok(from[random() as usize % from.len()].to_string()),
+    }
+}
+
 fn next(now: &mut Now) -> Result<(), Failure> {
     let found = pictures::list(&now.name, now.settings.whose);
     if found.is_empty() {
-        return Err(Failure::Said(t("the current theme has no pictures", &[])));
+        return Err(Failure::Said(t(
+            "the current theme has no pictures; draw one instead: solanum-background draw",
+            &[],
+        )));
     }
     let current = match &now.shown {
         Some(Shown::Picture(path)) => Some(path.clone()),
@@ -211,6 +235,31 @@ fn next(now: &mut Now) -> Result<(), Failure> {
         found[at.map_or(0, |at| (at + 1) % found.len())].clone()
     };
     now.shown = Some(Shown::Picture(chosen));
+    Ok(())
+}
+
+fn keep_drawing(now: &mut Now) -> Result<(), Failure> {
+    let Some(Shown::Drawn(style, seed)) = now.shown.clone() else {
+        return Err(Failure::Said(t(
+            "the wallpaper isn't a drawing; draw one first: solanum-background draw",
+            &[],
+        )));
+    };
+    let size = screens::largest(&screens::connected());
+    let still = stills::drawn(&style, seed, &theme::colours(&now.theme), size)?;
+    let data = atomic::read(&still, 1 << 30)
+        .map_err(|error| t("%s can't be read: %s", &[&still.display(), &error]))?;
+    let folder = pictures::yours(Some(&now.name));
+    let kept = pictures::store(&folder, &data, &format!("{style}-{seed:08x}"), "png").map_err(
+        |error| {
+            t(
+                "the drawing can't be kept in %s: %s",
+                &[&folder.display(), &error],
+            )
+        },
+    )?;
+    println!("{}", kept.display());
+    now.shown = Some(Shown::Picture(kept));
     Ok(())
 }
 
@@ -292,6 +341,15 @@ fn main() -> ExitCode {
         ["--current"] => current(),
         ["into", folder, name] => into(folder, name),
         ["next"] => serially(next),
+        ["draw"] => serially(|now| {
+            now.shown = Some(Shown::Drawn(style(None, &STYLES)?, random()));
+            Ok(())
+        }),
+        ["draw", word] => serially(|now| {
+            now.shown = Some(Shown::Drawn(style(Some(word), &STYLES)?, random()));
+            Ok(())
+        }),
+        ["keep"] => serially(keep_drawing),
         ["show"] => serially(|_| Ok(())),
         [file] if !file.starts_with('-') && !file.is_empty() => serially(|now| {
             now.shown = Some(Shown::Picture(picture(now, file)?));
