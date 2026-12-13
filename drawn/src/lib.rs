@@ -69,3 +69,21 @@ pub fn draw(style: &str, colours: &Colours, seed: u32, width: usize, height: usi
         Some(n.grain()),
     )
 }
+
+pub fn gradient(top: Rgb, bottom: Rgb, seed: u32, width: usize, height: usize) -> Image {
+    let (width, height) = sized(width, height);
+    let grain = Noise::new(seed);
+    let last = height.saturating_sub(1).max(1) as f64;
+    let paint = move |y: usize, row: &mut [Rgb]| {
+        let along = y as f64 / last;
+        for (x, cell) in row.iter_mut().enumerate() {
+            let jitter = grain.toss(x as i64, y as i64, 0) - 0.5;
+            *cell = Rgb::new(
+                top.r + (bottom.r - top.r) * along + jitter,
+                top.g + (bottom.g - top.g) * along + jitter,
+                top.b + (bottom.b - top.b) * along + jitter,
+            );
+        }
+    };
+    render(width, height, &paint, None)
+}
