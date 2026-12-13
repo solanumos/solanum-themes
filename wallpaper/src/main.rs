@@ -1,0 +1,76 @@
+mod app;
+mod cells;
+
+use std::ffi::OsString;
+use std::os::unix::process::CommandExt;
+use std::process::{Command, ExitCode};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use solanum_background::shown::Shown;
+use solanum_common::look::gtk::glib;
+use solanum_common::words::t;
+use solanum_common::{log, words};
+
+use app::Moving;
+
+const USAGE: &str = "Usage: solanum-wallpaper
+
+Plays the wallpaper solanum-background set when it moves: Life, the burst's
+loop or a drawing played slowly, on every screen without a picture of its own.
+It starts again on SIGHUP.
+";
+
+const RENDERER: &str = "GSK_RENDERER";
+
+static DRAWN: AtomicBool = AtomicBool::new(false);
+
+fn again() -> ! {
+    let mut args = std::env::args_os();
+    let program = args
+        .next()
+        .unwrap_or_else(|| OsString::from("solanum-wallpaper"));
+    let mut command = Command::new(&program);
+    command.args(args);
+    if DRAWN.load(Ordering::Relaxed) {
+        command.env_remove(RENDERER);
+    }
+    let error = command.exec();
+    log::error(t("solanum-wallpaper can't start again: %s", &[&error]));
+    std::process::exit(1)
+}
+
+fn drawn() {
+    if std::env::var_os(RENDERER).is_none() {
+        unsafe { std::env::set_var(RENDERER, "cairo") };
+        DRAWN.store(true, Ordering::Relaxed);
+    }
+}
+
+fn play() -> ExitCode {
+    let shown = Shown::read();
+    if matches!(shown, Some(Shown::Live(..))) {
+        drawn();
+    }
+    glib::unix_signal_add_local(libc::SIGHUP, || again());
+    match shown {
+        Some(Shown::Live(kind, seed)) => app::run(Moving::Live(kind, seed)),
+        _ => ExitCode::SUCCESS,
+    }
+}
+
+fn main() -> ExitCode {
+    log::start("solanum-wallpaper");
+    words::start("solanum-themes");
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    match args.as_slice() {
+        [] => play(),
+        [word] if word == "-h" || word == "--help" => {
+            print!("{}", t(USAGE, &[]));
+            ExitCode::SUCCESS
+        }
+        _ => {
+            eprint!("{}", t(USAGE, &[]));
+            ExitCode::from(2)
+        }
+    }
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=The wallpaper while it moves, or turns to the next picture
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/solanum-wallpaper
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+Nice=10
+
+[Install]
+WantedBy=solanum-session.target
