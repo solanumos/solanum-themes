@@ -24,6 +24,7 @@ use crate::video::Player;
 
 const ID: &str = "org.solanumos.Wallpaper";
 const LOOK: Duration = Duration::from_secs(2);
+const SWAP: Duration = Duration::from_secs(1);
 
 pub enum Moving {
     Live(String, u32),
@@ -35,6 +36,7 @@ struct View {
     window: gtk::Window,
     cells: Option<Cells>,
     live: RefCell<Option<Live>>,
+    size: (usize, usize),
     scale: f64,
     timer: RefCell<Option<glib::SourceId>>,
 }
@@ -54,6 +56,7 @@ impl View {
 }
 
 struct Wallpaper {
+    app: glib::WeakRef<gtk::Application>,
     moving: Moving,
     settings: Settings,
     colours: RefCell<Colours>,
@@ -65,7 +68,13 @@ struct Wallpaper {
 }
 
 impl Wallpaper {
-    fn view(&self, app: &gtk::Application, monitor: &gdk::Monitor, screen: String) -> Rc<View> {
+    fn view(
+        &self,
+        app: &gtk::Application,
+        monitor: &gdk::Monitor,
+        screen: String,
+        before: Option<&View>,
+    ) -> Rc<View> {
         let window = gtk::Window::new();
         window.set_application(Some(app));
         look::layer(&window, Layer::Background, Some(monitor));
@@ -74,11 +83,15 @@ impl Wallpaper {
         let geometry = monitor.geometry();
         let width = (f64::from(geometry.width()) * scale).round().max(1.0) as usize;
         let height = (f64::from(geometry.height()) * scale).round().max(1.0) as usize;
+        let size = (width, height);
         let mut live = None;
         let mut cells = None;
         match &self.moving {
             Moving::Live(kind, seed) => {
-                live = Live::new(kind, &self.colours.borrow(), *seed, width, height);
+                live = before
+                    .filter(|before| before.size == size)
+                    .and_then(|before| before.live.take())
+                    .or_else(|| Live::new(kind, &self.colours.borrow(), *seed, width, height));
                 let drawn = Cells::default();
                 window.set_child(Some(&drawn));
                 cells = Some(drawn);
@@ -96,6 +109,7 @@ impl Wallpaper {
             window,
             cells,
             live: RefCell::new(live),
+            size,
             scale,
             timer: RefCell::default(),
         });
@@ -104,30 +118,35 @@ impl Wallpaper {
         view
     }
 
-    fn place(self: &Rc<Self>, app: &gtk::Application) {
-        for view in self.views.take() {
+    fn place(self: &Rc<Self>) {
+        let before = self.views.take();
+        for view in &before {
             view.halt();
-            view.window.destroy();
         }
-        let own: HashSet<String> = shown::picks_for(&theme::name())
-            .into_iter()
-            .map(|pick| pick.screen)
-            .collect();
-        let Some(display) = gdk::Display::default() else {
-            return;
-        };
-        let mut views = Vec::new();
-        for monitor in display.monitors().iter::<gdk::Monitor>().flatten() {
-            let screen = monitor
-                .connector()
-                .map(|name| name.to_string())
-                .unwrap_or_default();
-            if !own.contains(&screen) {
-                views.push(self.view(app, &monitor, screen));
+        if let (Some(app), Some(display)) = (self.app.upgrade(), gdk::Display::default()) {
+            let own: HashSet<String> = shown::picks_for(&theme::name())
+                .into_iter()
+                .map(|pick| pick.screen)
+                .collect();
+            let mut views = Vec::new();
+            for monitor in display.monitors().iter::<gdk::Monitor>().flatten() {
+                let screen = monitor
+                    .connector()
+                    .map(|name| name.to_string())
+                    .unwrap_or_default();
+                if !own.contains(&screen) {
+                    let old = before.iter().find(|view| view.screen == screen);
+                    views.push(self.view(&app, &monitor, screen, old.map(Rc::as_ref)));
+                }
             }
+            self.views.replace(views);
+            self.settle();
         }
-        self.views.replace(views);
-        self.settle();
+        glib::timeout_add_local_once(SWAP, move || {
+            for view in before {
+                view.window.destroy();
+            }
+        });
     }
 
     fn arm(self: &Rc<Self>, view: &Rc<View>) {
@@ -235,6 +254,7 @@ fn start(app: &gtk::Application, moving: Moving, settings: Settings) {
         Moving::Live(..) => None,
     };
     let wallpaper = Rc::new(Wallpaper {
+        app: app.downgrade(),
         moving,
         settings,
         colours: RefCell::new(theme::colours(&Theme::current())),
@@ -245,7 +265,7 @@ fn start(app: &gtk::Application, moving: Moving, settings: Settings) {
         kept: RefCell::default(),
     });
     wallpaper.look(true);
-    wallpaper.place(app);
+    wallpaper.place();
     if let Ok(sway) = Sway::connect() {
         let weak = Rc::downgrade(&wallpaper);
         let heard = rest::follow(&sway, move || {
@@ -294,10 +314,9 @@ fn start(app: &gtk::Application, moving: Moving, settings: Settings) {
     }
     if let Some(display) = gdk::Display::default() {
         let weak = Rc::downgrade(&wallpaper);
-        let held = app.downgrade();
         display.monitors().connect_items_changed(move |_, _, _, _| {
-            if let (Some(wallpaper), Some(app)) = (weak.upgrade(), held.upgrade()) {
-                wallpaper.place(&app);
+            if let Some(wallpaper) = weak.upgrade() {
+                wallpaper.place();
             }
         });
     }
