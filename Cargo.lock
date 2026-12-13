@@ -212,6 +212,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "solanum-background"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "solanum-common",
+ "solanum-drawn",
+]
+
+[[package]]
 name = "solanum-common"
 version = "0.4.1"
 dependencies = [

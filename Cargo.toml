@@ -6,7 +6,7 @@ rust-version = "1.85"
 publish = false
 
 [workspace]
-members = ["drawn"]
+members = ["drawn", "background"]
 
 [[bin]]
 name = "solanum-theme"

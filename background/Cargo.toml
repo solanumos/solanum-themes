@@ -1,0 +1,11 @@
+[package]
+name = "solanum-background"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+libc = "0.2.169"
+solanum-common = { path = "../../solanum-common" }
+solanum-drawn = { path = "../drawn" }
