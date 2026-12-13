@@ -1,22 +1,90 @@
+use std::fs::{self, File};
 use std::io::{self, Write};
-use std::path::Path;
+use std::os::fd::AsRawFd;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::thread;
+use std::time::{Duration, Instant};
 
+use solanum_background::settings::Settings;
 use solanum_background::shown::{self, Pick, Shown};
-use solanum_background::{apply, pictures, theme};
+use solanum_background::{apply, lines, pictures, random, theme};
+use solanum_common::run::Limit;
 use solanum_common::theme::Theme;
 use solanum_common::words::t;
-use solanum_common::{log, words};
+use solanum_common::{fs as atomic, log, paths, words};
 
-const USAGE: &str = "Usage: solanum-background into FOLDER THEME
+const USAGE: &str = "Usage: solanum-background FILE
+       solanum-background next
+       solanum-background show
+       solanum-background into FOLDER THEME
+       solanum-background --list
+       solanum-background --yours
+       solanum-background --current
+
+Sets the wallpaper. Pictures come from the current theme, from yours for that
+theme in ~/.config/solanum/backgrounds/THEME, and from yours for every theme
+in ~/.config/solanum/backgrounds itself; pictures= in
+~/.config/solanum/wallpaper/wallpaper.conf takes the theme's, yours or both.
+FILE shows that picture, and next the next one along, or one at random with
+order=shuffle. show sets it all again, fitted as fit= says: fill, fit,
+stretch, centre or tile. --list names the pictures next goes through, --yours
+names yours and --current names what is shown.
 
 into writes the wallpaper's Sway lines into FOLDER as solanum-theme switches
 THEME in.
 ";
 
+const WAIT: u64 = 60;
+const SWITCH: u64 = 120;
+const THEMES_FOLDER: &str = "themes";
+
+struct Now {
+    name: String,
+    theme: Theme,
+    settings: Settings,
+    shown: Option<Shown>,
+    picks: Vec<Pick>,
+}
+
+impl Now {
+    fn read() -> Now {
+        Now {
+            name: theme::name(),
+            theme: Theme::current(),
+            settings: Settings::load(),
+            shown: Shown::read(),
+            picks: shown::picks(),
+        }
+    }
+
+    fn keep(&self) -> io::Result<()> {
+        match &self.shown {
+            Some(shown) => shown.write()?,
+            None => Shown::forget()?,
+        }
+        shown::keep_picks(&self.picks)
+    }
+}
+
+enum Failure {
+    Said(String),
+}
+
+impl From<String> for Failure {
+    fn from(text: String) -> Failure {
+        Failure::Said(text)
+    }
+}
+
 fn show(text: &str) -> ExitCode {
     let _ = io::stdout().write_all(text.as_bytes());
     ExitCode::SUCCESS
+}
+
+fn failed(error: &str) -> ExitCode {
+    eprintln!("{error}");
+    ExitCode::FAILURE
 }
 
 fn misused(error: &str) -> ExitCode {
@@ -35,6 +103,142 @@ fn finish(problems: &[String]) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+fn lock() -> io::Result<File> {
+    let folder = paths::state().join(THEMES_FOLDER);
+    fs::create_dir_all(&folder)?;
+    let file = File::options()
+        .create(true)
+        .append(true)
+        .open(folder.join(".lock"))?;
+    let started = Instant::now();
+    while unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        let error = io::Error::last_os_error();
+        if !matches!(
+            error.kind(),
+            io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+        ) {
+            return Err(error);
+        }
+        if started.elapsed().as_secs() >= WAIT {
+            let text = t("a theme switch held it for %d seconds", &[&WAIT]);
+            return Err(io::Error::new(io::ErrorKind::TimedOut, text));
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    Ok(file)
+}
+
+fn theme_folder() -> Option<PathBuf> {
+    let target = fs::read_link(paths::state().join("theme")).ok()?;
+    let folder = paths::state().join(&target);
+    (target.is_relative() && target.starts_with(THEMES_FOLDER) && folder.is_dir()).then_some(folder)
+}
+
+fn last_line(text: &str) -> String {
+    text.lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+fn switch_in(name: &str) -> Vec<String> {
+    match Limit::secs(SWITCH).capture("solanum-theme", &["set", name]) {
+        Ok(output) if output.ok() => output
+            .errors()
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(str::to_string)
+            .collect(),
+        Ok(output) => vec![t(
+            "the theme wasn't set again for the wallpaper: %s",
+            &[&last_line(&output.errors())],
+        )],
+        Err(error) => vec![t("solanum-theme can't run: %s", &[&error])],
+    }
+}
+
+fn serially(work: impl FnOnce(&mut Now) -> Result<(), Failure>) -> ExitCode {
+    let held = match lock() {
+        Ok(file) => file,
+        Err(error) => return failed(&t("the wallpaper lock can't be taken: %s", &[&error])),
+    };
+    let mut now = Now::read();
+    let before = (now.shown.clone(), now.picks.clone());
+    match work(&mut now) {
+        Ok(()) => {}
+        Err(Failure::Said(error)) => return failed(&error),
+    }
+    if (now.shown.clone(), now.picks.clone()) != before {
+        if let Err(error) = now.keep() {
+            return failed(&t("the wallpaper can't be kept: %s", &[&error]));
+        }
+    }
+    let problems = match theme_folder() {
+        Some(folder) => apply(&folder, &now.name, &now.theme, true),
+        None => {
+            drop(held);
+            switch_in(&now.name)
+        }
+    };
+    finish(&problems)
+}
+
+fn next(now: &mut Now) -> Result<(), Failure> {
+    let found = pictures::list(&now.name, now.settings.whose);
+    if found.is_empty() {
+        return Err(Failure::Said(t("the current theme has no pictures", &[])));
+    }
+    let current = match &now.shown {
+        Some(Shown::Picture(path)) => Some(path.clone()),
+        None => found.first().cloned(),
+        _ => None,
+    };
+    let at = current.and_then(|current| found.iter().position(|file| *file == current));
+    let chosen = if now.settings.shuffle && found.len() > 1 {
+        let others: Vec<&PathBuf> = found
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| Some(*index) != at)
+            .map(|(_, file)| file)
+            .collect();
+        others[random() as usize % others.len()].clone()
+    } else {
+        found[at.map_or(0, |at| (at + 1) % found.len())].clone()
+    };
+    now.shown = Some(Shown::Picture(chosen));
+    Ok(())
+}
+
+fn picture(now: &Now, word: &str) -> Result<PathBuf, Failure> {
+    let listed = std::path::absolute(word)
+        .ok()
+        .filter(|path| pictures::list(&now.name, now.settings.whose).contains(path));
+    match listed {
+        Some(file) => Ok(file),
+        None => Ok(pictures::resolve(word)?),
+    }
+}
+
+fn listed(files: &[PathBuf]) -> ExitCode {
+    let mut text = String::new();
+    for file in files {
+        text.push_str(&file.display().to_string());
+        text.push('\n');
+    }
+    show(&text)
+}
+
+fn current() -> ExitCode {
+    let conf = paths::state().join("theme/desktop").join(lines::FILE);
+    let text = atomic::read_text(&conf, 1 << 16).unwrap_or_default();
+    match text.lines().find_map(lines::shown_file) {
+        Some(file) => show(&format!("{file}\n")),
+        None => ExitCode::FAILURE,
     }
 }
 
@@ -80,7 +284,19 @@ fn main() -> ExitCode {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["-h" | "--help"] => show(&t(USAGE, &[])),
+        ["--list"] => {
+            let name = theme::name();
+            listed(&pictures::list(&name, Settings::load().whose))
+        }
+        ["--yours"] => listed(&pictures::mine(&theme::name())),
+        ["--current"] => current(),
         ["into", folder, name] => into(folder, name),
+        ["next"] => serially(next),
+        ["show"] => serially(|_| Ok(())),
+        [file] if !file.starts_with('-') && !file.is_empty() => serially(|now| {
+            now.shown = Some(Shown::Picture(picture(now, file)?));
+            Ok(())
+        }),
         _ => misused(""),
     }
 }
