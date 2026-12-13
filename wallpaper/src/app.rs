@@ -7,11 +7,11 @@ use std::time::Duration;
 
 use solanum_background::settings::Settings;
 use solanum_background::{shown, theme};
-use solanum_common::log;
 use solanum_common::look::{self, Layer, gtk, layer_shell};
 use solanum_common::sway::Sway;
 use solanum_common::theme::Theme;
 use solanum_common::words::t;
+use solanum_common::{log, paths};
 use solanum_drawn::{Colours, Live};
 
 use gtk::prelude::*;
@@ -178,6 +178,20 @@ impl Wallpaper {
         }
     }
 
+    fn recolour(&self) {
+        let colours = theme::colours(&Theme::current());
+        if colours == *self.colours.borrow() {
+            return;
+        }
+        for view in self.views.borrow().iter() {
+            if let Some(live) = view.live.borrow_mut().as_mut() {
+                live.recolour(&colours);
+            }
+            view.draw();
+        }
+        self.colours.replace(colours);
+    }
+
     fn look(self: &Rc<Self>, everything: bool) {
         let mut sway = self.sway.borrow_mut();
         if sway.is_none() {
@@ -262,6 +276,22 @@ fn start(app: &gtk::Application, moving: Moving, settings: Settings) {
         }
         None => glib::ControlFlow::Break,
     });
+    let link = gio::File::for_path(paths::state().join("theme"));
+    match link.monitor_file(
+        gio::FileMonitorFlags::WATCH_MOVES,
+        None::<&gio::Cancellable>,
+    ) {
+        Ok(monitor) => {
+            let weak = Rc::downgrade(&wallpaper);
+            monitor.connect_changed(move |_, _, _, _| {
+                if let Some(wallpaper) = weak.upgrade() {
+                    wallpaper.recolour();
+                }
+            });
+            wallpaper.keep(monitor);
+        }
+        Err(error) => log::warn(t("the theme can't be followed: %s", &[&error])),
+    }
     if let Some(display) = gdk::Display::default() {
         let weak = Rc::downgrade(&wallpaper);
         let held = app.downgrade();

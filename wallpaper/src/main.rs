@@ -25,8 +25,9 @@ loop, a drawing played slowly or a video, on every screen without a picture of
 its own. With change= set, it moves on to the next picture every change=
 minutes. It rests while a window covers a screen, while the screen is off or
 locked, and on battery as battery= in
-~/.config/solanum/wallpaper/wallpaper.conf says. It starts again on SIGHUP.
-still writes VIDEO's first frame into PICTURE as a PNG.
+~/.config/solanum/wallpaper/wallpaper.conf says. It takes a new theme's
+colours as the theme switches. It starts again on SIGHUP. still writes VIDEO's
+first frame into PICTURE as a PNG.
 ";
 
 const RENDERER: &str = "GSK_RENDERER";
