@@ -22,6 +22,8 @@ const USAGE: &str = "Usage: solanum-background FILE
        solanum-background keep
        solanum-background colour [COLOUR [COLOUR]]
        solanum-background gradient [COLOUR [COLOUR]]
+       solanum-background add [--every] FILE...
+       solanum-background remove FILE
        solanum-background into FOLDER THEME
        solanum-background --list
        solanum-background --yours
@@ -44,6 +46,9 @@ wallpaper one colour, the theme's background unless you name another: one like
 the first at the top to the second at the bottom, as gradient does, from the
 background to the accent unless you name others. A drawing or a colour by name
 changes with the theme.
+
+add copies pictures into yours for the current theme, or for every theme with
+--every. remove moves one of yours to the Trash.
 
 into writes the wallpaper's Sway lines into FOLDER as solanum-theme switches
 THEME in.
@@ -288,6 +293,29 @@ fn plain(now: &mut Now, words: &[&str], defaults: &[&str]) -> Result<(), Failure
     Ok(())
 }
 
+fn remove(now: &mut Now, word: &str) -> Result<(), Failure> {
+    let file =
+        std::path::absolute(word).map_err(|error| t("%s can't be found: %s", &[&word, &error]))?;
+    let yours = [pictures::yours(Some(&now.name)), pictures::yours(None)];
+    let inside = file
+        .parent()
+        .is_some_and(|folder| yours.iter().any(|own| own == folder));
+    if !inside || !file.is_file() {
+        return Err(Failure::Said(t(
+            "%s isn't one of your pictures; only those in %s can be removed here",
+            &[&file.display(), &yours[1].display()],
+        )));
+    }
+    atomic::trash(&file)
+        .map_err(|error| t("%s can't go to the Trash: %s", &[&file.display(), &error]))?;
+    println!("{}", t("Moved %s to the Trash", &[&file.display()]));
+    now.picks.retain(|pick| pick.file != file);
+    if now.shown == Some(Shown::Picture(file)) {
+        now.shown = None;
+    }
+    Ok(())
+}
+
 fn picture(now: &Now, word: &str) -> Result<PathBuf, Failure> {
     let listed = std::path::absolute(word)
         .ok()
@@ -295,6 +323,38 @@ fn picture(now: &Now, word: &str) -> Result<PathBuf, Failure> {
     match listed {
         Some(file) => Ok(file),
         None => Ok(pictures::resolve(word)?),
+    }
+}
+
+fn add(words: &[&str]) -> ExitCode {
+    let (every, words) = match words {
+        ["--every", rest @ ..] => (true, rest),
+        rest => (false, rest),
+    };
+    if words.is_empty() {
+        return misused("");
+    }
+    let name = theme::name();
+    let folder = pictures::yours((!every).then_some(name.as_str()));
+    let files: Vec<PathBuf> = words.iter().map(PathBuf::from).collect();
+    let mut added = 0;
+    let mut left = 0;
+    for file in &files {
+        match pictures::add(&folder, file) {
+            Ok(kept) => {
+                println!("{}", kept.display());
+                added += 1;
+            }
+            Err(error) => {
+                eprintln!("{}", t("Left out %s: %s.", &[&file.display(), &error]));
+                left += 1;
+            }
+        }
+    }
+    if added > 0 || left == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }
 
@@ -365,6 +425,7 @@ fn main() -> ExitCode {
         ["--yours"] => listed(&pictures::mine(&theme::name())),
         ["--current"] => current(),
         ["into", folder, name] => into(folder, name),
+        ["add", rest @ ..] => add(rest),
         ["next"] => serially(next),
         ["draw"] => serially(|now| {
             now.shown = Some(Shown::Drawn(style(None, &STYLES)?, random()));
@@ -381,6 +442,7 @@ fn main() -> ExitCode {
         ["gradient", rest @ ..] if rest.len() <= 2 => {
             serially(|now| plain(now, rest, &["background", "accent"]))
         }
+        ["remove", file] => serially(|now| remove(now, file)),
         ["show"] => serially(|_| Ok(())),
         [file] if !file.starts_with('-') && !file.is_empty() => serially(|now| {
             now.shown = Some(Shown::Picture(picture(now, file)?));
