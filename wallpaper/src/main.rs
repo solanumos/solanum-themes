@@ -13,7 +13,7 @@ use solanum_background::settings::Settings;
 use solanum_background::shown::Shown;
 use solanum_common::look::gtk::glib;
 use solanum_common::words::t;
-use solanum_common::{log, words};
+use solanum_common::{log, run, words};
 
 use app::Moving;
 
@@ -22,7 +22,8 @@ const USAGE: &str = "Usage: solanum-wallpaper
 
 Plays the wallpaper solanum-background set when it moves: Life, the burst's
 loop, a drawing played slowly or a video, on every screen without a picture of
-its own. It rests while a window covers a screen, while the screen is off or
+its own. With change= set, it moves on to the next picture every change=
+minutes. It rests while a window covers a screen, while the screen is off or
 locked, and on battery as battery= in
 ~/.config/solanum/wallpaper/wallpaper.conf says. It starts again on SIGHUP.
 still writes VIDEO's first frame into PICTURE as a PNG.
@@ -47,6 +48,19 @@ fn again() -> ! {
     std::process::exit(1)
 }
 
+fn rotation(minutes: u64) -> ExitCode {
+    let seconds = u32::try_from(minutes.saturating_mul(60)).unwrap_or(u32::MAX);
+    let main = glib::MainLoop::new(None, false);
+    glib::timeout_add_seconds_local(seconds, || {
+        if let Err(error) = run::detach("solanum-background", &["next"]) {
+            log::warn(t("the next picture can't be shown: %s", &[&error]));
+        }
+        glib::ControlFlow::Continue
+    });
+    main.run();
+    ExitCode::SUCCESS
+}
+
 fn drawn() {
     if std::env::var_os(RENDERER).is_none() {
         unsafe { std::env::set_var(RENDERER, "cairo") };
@@ -64,6 +78,7 @@ fn play() -> ExitCode {
     match shown {
         Some(Shown::Live(kind, seed)) => app::run(Moving::Live(kind, seed), settings),
         Some(Shown::Video(file)) => app::run(Moving::Video(file), settings),
+        _ if settings.change > 0 => rotation(settings.change),
         _ => ExitCode::SUCCESS,
     }
 }

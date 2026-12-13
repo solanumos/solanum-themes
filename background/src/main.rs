@@ -42,9 +42,10 @@ theme in ~/.config/solanum/backgrounds/THEME, and from yours for every theme
 in ~/.config/solanum/backgrounds itself; pictures= in
 ~/.config/solanum/wallpaper/wallpaper.conf takes the theme's, yours or both.
 FILE shows that picture, and next the next one along, or one at random with
-order=shuffle. show sets it all again, fitted as fit= says: fill, fit,
-stretch, centre or tile. --list names the pictures next goes through, --yours
-names yours and --current names what is shown.
+order=shuffle. change=MINUTES moves on to the next one by itself. show sets it
+all again, fitted as fit= says: fill, fit, stretch, centre or tile. --list
+names the pictures next goes through, --yours names yours and --current names
+what is shown.
 
 draw draws one in the theme's colours, in STYLE or in one picked at random:
 contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus or
@@ -202,7 +203,7 @@ fn switch_in(name: &str) -> Vec<String> {
 }
 
 fn unit(now: &Now) {
-    let verb = if moves(now.shown.as_ref()) {
+    let verb = if moves(&now.settings, now.shown.as_ref()) {
         "reload-or-restart"
     } else {
         "stop"

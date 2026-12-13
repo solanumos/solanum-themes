@@ -33,8 +33,8 @@ pub fn random() -> u32 {
     nanos ^ std::process::id().rotate_left(16)
 }
 
-pub fn moves(shown: Option<&Shown>) -> bool {
-    shown.is_some_and(Shown::moves)
+pub fn moves(settings: &Settings, shown: Option<&Shown>) -> bool {
+    settings.change > 0 || shown.is_some_and(Shown::moves)
 }
 
 pub fn apply(folder: &Path, name: &str, theme: &Theme, live: bool) -> Vec<String> {
