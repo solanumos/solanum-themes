@@ -9,5 +9,5 @@ Homepage: https://github.com/solanumos/solanum-themes
 Description: Solanum's themes and the switch between them
  solanum-theme gives every program a theme's colours at once: the desktop,
  the bar, the terminal, GTK, Qt and KDE apps, btop, fastfetch, foot,
- alacritty, Neovim, Zed and Firefox. Solanum dark and Solanum light come
- with it, and you can make your own from three colours.
+ alacritty, Neovim, Zed, Firefox and the Chromium family. Solanum dark and
+ Solanum light come with it, and you can make your own from three colours.
