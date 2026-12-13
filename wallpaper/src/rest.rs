@@ -1,6 +1,8 @@
 use std::collections::HashSet;
+use std::fs;
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::thread;
 
@@ -8,14 +10,18 @@ use solanum_common::look::gtk::glib;
 use solanum_common::sway::ipc::WindowChange;
 use solanum_common::sway::{Event, EventType, Fallible, Node, NodeType, Sway};
 
+const LOCKERS: [&[u8]; 2] = [b"swaylock", b"solanum-lock"];
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rest {
     pub covered: HashSet<String>,
+    pub off: HashSet<String>,
+    pub locked: bool,
 }
 
 impl Rest {
     pub fn resting(&self, screen: &str) -> bool {
-        self.covered.contains(screen)
+        self.covered.contains(screen) || self.off.contains(screen) || self.locked
     }
 }
 
@@ -30,6 +36,17 @@ fn full(node: &Node, mode: u8) -> bool {
 
 fn busy(workspace: &Node) -> bool {
     !workspace.nodes.is_empty() || workspace.floating_nodes.iter().any(|node| full(node, 1))
+}
+
+pub fn off(sway: &mut Sway) -> Option<HashSet<String>> {
+    let outputs = sway.outputs().ok()?;
+    Some(
+        outputs
+            .into_iter()
+            .filter(|output| output.active && !output.dpms)
+            .map(|output| output.name)
+            .collect(),
+    )
 }
 
 pub fn covered(sway: &mut Sway) -> Option<HashSet<String>> {
@@ -61,6 +78,24 @@ pub fn covered(sway: &mut Sway) -> Option<HashSet<String>> {
         }
     }
     Some(covered)
+}
+
+pub fn locked() -> bool {
+    let uid = unsafe { libc::getuid() };
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let numbered = entry
+            .file_name()
+            .as_encoded_bytes()
+            .iter()
+            .all(u8::is_ascii_digit);
+        numbered
+            && fs::metadata(entry.path()).is_ok_and(|info| info.uid() == uid)
+            && fs::read(entry.path().join("comm"))
+                .is_ok_and(|comm| LOCKERS.contains(&comm.trim_ascii_end()))
+    })
 }
 
 pub fn follow(sway: &Sway, heard: impl Fn() + 'static) -> Fallible<()> {

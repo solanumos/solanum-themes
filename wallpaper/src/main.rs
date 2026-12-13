@@ -18,7 +18,8 @@ const USAGE: &str = "Usage: solanum-wallpaper
 
 Plays the wallpaper solanum-background set when it moves: Life, the burst's
 loop or a drawing played slowly, on every screen without a picture of its own.
-It rests while a window covers a screen. It starts again on SIGHUP.
+It rests while a window covers a screen, and while the screen is off or
+locked. It starts again on SIGHUP.
 ";
 
 const RENDERER: &str = "GSK_RENDERER";

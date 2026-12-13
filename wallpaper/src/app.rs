@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::time::Duration;
 
 use solanum_background::{shown, theme};
 use solanum_common::log;
@@ -19,6 +20,7 @@ use crate::cells::Cells;
 use crate::rest::{self, Rest};
 
 const ID: &str = "org.solanumos.Wallpaper";
+const LOOK: Duration = Duration::from_secs(2);
 
 pub enum Moving {
     Live(String, u32),
@@ -145,15 +147,21 @@ impl Wallpaper {
         }
     }
 
-    fn look(self: &Rc<Self>) {
+    fn look(self: &Rc<Self>, everything: bool) {
         let mut sway = self.sway.borrow_mut();
         if sway.is_none() {
             *sway = Sway::connect().ok();
         }
         let mut rest = self.rest.borrow().clone();
+        rest.locked = rest::locked();
         if let Some(sway) = sway.as_mut() {
-            if let Some(covered) = rest::covered(sway) {
-                rest.covered = covered;
+            if everything {
+                if let Some(covered) = rest::covered(sway) {
+                    rest.covered = covered;
+                }
+            }
+            if let Some(off) = rest::off(sway) {
+                rest.off = off;
             }
         }
         drop(sway);
@@ -172,19 +180,27 @@ fn start(app: &gtk::Application, moving: Moving) {
         rest: RefCell::default(),
         sway: RefCell::default(),
     });
-    wallpaper.look();
+    wallpaper.look(true);
     wallpaper.place(app);
     if let Ok(sway) = Sway::connect() {
         let weak = Rc::downgrade(&wallpaper);
         let heard = rest::follow(&sway, move || {
             if let Some(wallpaper) = weak.upgrade() {
-                wallpaper.look();
+                wallpaper.look(true);
             }
         });
         if let Err(error) = heard {
             log::warn(t("Sway's events can't be followed: %s", &[&error]));
         }
     }
+    let weak = Rc::downgrade(&wallpaper);
+    glib::timeout_add_local(LOOK, move || match weak.upgrade() {
+        Some(wallpaper) => {
+            wallpaper.look(false);
+            glib::ControlFlow::Continue
+        }
+        None => glib::ControlFlow::Break,
+    });
     if let Some(display) = gdk::Display::default() {
         let weak = Rc::downgrade(&wallpaper);
         let held = app.downgrade();
