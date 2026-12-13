@@ -8,12 +8,12 @@ use std::time::{Duration, Instant};
 
 use solanum_background::settings::Settings;
 use solanum_background::shown::{self, Pick, Shown};
-use solanum_background::{apply, lines, pictures, random, screens, stills, theme};
+use solanum_background::{UNIT, apply, lines, moves, pictures, random, screens, stills, theme};
 use solanum_common::run::Limit;
 use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, log, paths, words};
-use solanum_drawn::STYLES;
+use solanum_drawn::{STYLES, burst};
 
 const USAGE: &str = "Usage: solanum-background FILE
        solanum-background next
@@ -25,11 +25,16 @@ const USAGE: &str = "Usage: solanum-background FILE
        solanum-background add [--every] FILE...
        solanum-background remove FILE
        solanum-background screen SCREEN FILE|same
+       solanum-background logo
+       solanum-background life
+       solanum-background live [STYLE]
+       solanum-background off
        solanum-background into FOLDER THEME
        solanum-background --list
        solanum-background --yours
        solanum-background --current
        solanum-background --screens
+       solanum-background --frames
 
 Sets the wallpaper. Pictures come from the current theme, from yours for that
 theme in ~/.config/solanum/backgrounds/THEME, and from yours for every theme
@@ -55,6 +60,10 @@ add copies pictures into yours for the current theme, or for every theme with
 screen gives one screen its own picture; same has it show what the others show
 again. --screens lists each screen with its own picture and its make and
 model.
+
+logo plays the burst's loop, life plays Conway's Game of Life and live plays a
+drawing slowly, in STYLE or in one picked at random. off ends it and goes back
+to the theme's pictures. --frames prints the burst's frames.
 
 into writes the wallpaper's Sway lines into FOLDER as solanum-theme switches
 THEME in.
@@ -188,6 +197,15 @@ fn switch_in(name: &str) -> Vec<String> {
     }
 }
 
+fn unit(now: &Now) {
+    let verb = if moves(now.shown.as_ref()) {
+        "reload-or-restart"
+    } else {
+        "stop"
+    };
+    let _ = Limit::secs(10).capture("systemctl", &["--user", "--no-block", verb, UNIT]);
+}
+
 fn serially(work: impl FnOnce(&mut Now) -> Result<(), Failure>) -> ExitCode {
     let held = match lock() {
         Ok(file) => file,
@@ -212,6 +230,7 @@ fn serially(work: impl FnOnce(&mut Now) -> Result<(), Failure>) -> ExitCode {
             switch_in(&now.name)
         }
     };
+    unit(&now);
     finish(&problems)
 }
 
@@ -296,6 +315,18 @@ fn plain(now: &mut Now, words: &[&str], defaults: &[&str]) -> Result<(), Failure
         [top, bottom, ..] => Shown::Gradient(top.to_string(), bottom.to_string()),
         [] => return Err(Failure::Usage(String::new())),
     });
+    Ok(())
+}
+
+fn off(now: &mut Now) -> Result<(), Failure> {
+    if !now.shown.as_ref().is_some_and(Shown::moves) {
+        println!(
+            "{}",
+            t("Nothing moves on the wallpaper, so it's already off", &[])
+        );
+        return Ok(());
+    }
+    now.shown = None;
     Ok(())
 }
 
@@ -466,6 +497,11 @@ fn main() -> ExitCode {
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let still: Vec<&str> = STYLES
+        .iter()
+        .copied()
+        .filter(|name| *name != "burst")
+        .collect();
     match words.as_slice() {
         ["-h" | "--help"] => show(&t(USAGE, &[])),
         ["--list"] => {
@@ -475,6 +511,7 @@ fn main() -> ExitCode {
         ["--yours"] => listed(&pictures::mine(&theme::name())),
         ["--current"] => current(),
         ["--screens"] => list_screens(),
+        ["--frames"] => show(burst::flipbook()),
         ["into", folder, name] => into(folder, name),
         ["add", rest @ ..] => add(rest),
         ["next"] => serially(next),
@@ -493,6 +530,23 @@ fn main() -> ExitCode {
         ["gradient", rest @ ..] if rest.len() <= 2 => {
             serially(|now| plain(now, rest, &["background", "accent"]))
         }
+        ["logo"] => serially(|now| {
+            now.shown = Some(Shown::Live(String::from("burst"), 0));
+            Ok(())
+        }),
+        ["life"] => serially(|now| {
+            now.shown = Some(Shown::Live(String::from("life"), random()));
+            Ok(())
+        }),
+        ["live"] => serially(|now| {
+            now.shown = Some(Shown::Live(style(None, &still)?, random()));
+            Ok(())
+        }),
+        ["live", word] => serially(|now| {
+            now.shown = Some(Shown::Live(style(Some(word), &still)?, random()));
+            Ok(())
+        }),
+        ["off"] => serially(off),
         ["remove", file] => serially(|now| remove(now, file)),
         ["screen", name, file] => serially(|now| screen(now, name, file)),
         ["show"] => serially(|_| Ok(())),

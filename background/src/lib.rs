@@ -15,6 +15,8 @@ use solanum_common::theme::Theme;
 use settings::Settings;
 use shown::Shown;
 
+pub const UNIT: &str = "solanum-wallpaper.service";
+
 pub fn folder() -> PathBuf {
     paths::state().join("wallpaper")
 }
@@ -29,6 +31,10 @@ pub fn random() -> u32 {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |time| time.subsec_nanos());
     nanos ^ std::process::id().rotate_left(16)
+}
+
+pub fn moves(shown: Option<&Shown>) -> bool {
+    shown.is_some_and(Shown::moves)
 }
 
 pub fn apply(folder: &Path, name: &str, theme: &Theme, live: bool) -> Vec<String> {
