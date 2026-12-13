@@ -1,10 +1,12 @@
 mod bauhaus;
+pub mod burst;
 mod colours;
 mod contours;
 mod cubes;
 mod dither;
 mod dots;
 mod hexagons;
+mod logo;
 mod noise;
 mod paint;
 mod plates;
@@ -20,7 +22,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, render};
 
-pub const STYLES: [&str; 9] = [
+pub const STYLES: [&str; 10] = [
     "contours",
     "cubes",
     "tiles",
@@ -30,6 +32,7 @@ pub const STYLES: [&str; 9] = [
     "truchet",
     "dither",
     "bauhaus",
+    "burst",
 ];
 
 pub const LARGEST: usize = 8192;
@@ -46,6 +49,7 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "truchet" => Box::new(truchet::paint(colours, n, at)),
         "dither" => Box::new(dither::paint(colours, n, at)),
         "bauhaus" => Box::new(bauhaus::paint(colours, n, at)),
+        "burst" => Box::new(logo::paint(colours, &burst::still(), at)),
         _ => Box::new(contours::paint(colours, n, at)),
     }
 }
