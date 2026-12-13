@@ -170,7 +170,8 @@ fn own(folder: Option<&Path>, relative: &Path) -> Option<PathBuf> {
     let file = folder?.join(name);
     let brought =
         name == Path::new("btop.theme") || name == Path::new("neovim.lua") && shipped(&file);
-    (brought && file.is_file()).then_some(file)
+    let plain = fs::symlink_metadata(&file).is_ok_and(|info| info.is_file());
+    (brought && plain).then_some(file)
 }
 
 const START: u64 = 0xcbf2_9ce4_8422_2325;
