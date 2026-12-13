@@ -6,9 +6,12 @@ use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::thread;
 
-use solanum_common::look::gtk::glib;
+use solanum_background::settings::Battery;
+use solanum_common::look::gtk::{gio, glib};
 use solanum_common::sway::ipc::WindowChange;
 use solanum_common::sway::{Event, EventType, Fallible, Node, NodeType, Sway};
+
+use gio::prelude::*;
 
 const LOCKERS: [&[u8]; 2] = [b"swaylock", b"solanum-lock"];
 
@@ -17,11 +20,19 @@ pub struct Rest {
     pub covered: HashSet<String>,
     pub off: HashSet<String>,
     pub locked: bool,
+    pub battery: bool,
 }
 
 impl Rest {
-    pub fn resting(&self, screen: &str) -> bool {
-        self.covered.contains(screen) || self.off.contains(screen) || self.locked
+    pub fn resting(&self, screen: &str, rule: Battery) -> bool {
+        self.covered.contains(screen)
+            || self.off.contains(screen)
+            || self.locked
+            || (self.battery && rule == Battery::Rest)
+    }
+
+    pub fn slow(&self, rule: Battery) -> bool {
+        self.battery && rule == Battery::Slow
     }
 }
 
@@ -138,4 +149,35 @@ pub fn follow(sway: &Sway, heard: impl Fn() + 'static) -> Fallible<()> {
         }
     });
     Ok(())
+}
+
+fn on_battery(proxy: &gio::DBusProxy) -> bool {
+    proxy
+        .cached_property("OnBattery")
+        .and_then(|value| value.get::<bool>())
+        .unwrap_or(false)
+}
+
+pub fn battery(heard: impl Fn(bool) + 'static) -> Option<gio::DBusProxy> {
+    let proxy = gio::DBusProxy::for_bus_sync(
+        gio::BusType::System,
+        gio::DBusProxyFlags::NONE,
+        None,
+        "org.freedesktop.UPower",
+        "/org/freedesktop/UPower",
+        "org.freedesktop.UPower",
+        None::<&gio::Cancellable>,
+    )
+    .ok()?;
+    heard(on_battery(&proxy));
+    proxy.connect_local("g-properties-changed", false, move |values| {
+        if let Some(proxy) = values
+            .first()
+            .and_then(|value| value.get::<gio::DBusProxy>().ok())
+        {
+            heard(on_battery(&proxy));
+        }
+        None
+    });
+    Some(proxy)
 }

@@ -7,6 +7,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use solanum_background::settings::Settings;
 use solanum_background::shown::Shown;
 use solanum_common::look::gtk::glib;
 use solanum_common::words::t;
@@ -18,8 +19,9 @@ const USAGE: &str = "Usage: solanum-wallpaper
 
 Plays the wallpaper solanum-background set when it moves: Life, the burst's
 loop or a drawing played slowly, on every screen without a picture of its own.
-It rests while a window covers a screen, and while the screen is off or
-locked. It starts again on SIGHUP.
+It rests while a window covers a screen, while the screen is off or locked,
+and on battery as battery= in ~/.config/solanum/wallpaper/wallpaper.conf says.
+It starts again on SIGHUP.
 ";
 
 const RENDERER: &str = "GSK_RENDERER";
@@ -54,8 +56,9 @@ fn play() -> ExitCode {
         drawn();
     }
     glib::unix_signal_add_local(libc::SIGHUP, || again());
+    let settings = Settings::load();
     match shown {
-        Some(Shown::Live(kind, seed)) => app::run(Moving::Live(kind, seed)),
+        Some(Shown::Live(kind, seed)) => app::run(Moving::Live(kind, seed), settings),
         _ => ExitCode::SUCCESS,
     }
 }

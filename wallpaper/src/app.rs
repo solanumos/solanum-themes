@@ -4,6 +4,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::time::Duration;
 
+use solanum_background::settings::Settings;
 use solanum_background::{shown, theme};
 use solanum_common::log;
 use solanum_common::look::{self, Layer, gtk, layer_shell};
@@ -51,10 +52,12 @@ impl View {
 
 struct Wallpaper {
     moving: Moving,
+    settings: Settings,
     colours: RefCell<Colours>,
     views: RefCell<Vec<Rc<View>>>,
     rest: RefCell<Rest>,
     sway: RefCell<Option<Sway>>,
+    kept: RefCell<Vec<glib::Object>>,
 }
 
 impl Wallpaper {
@@ -118,6 +121,12 @@ impl Wallpaper {
         let Some(wait) = view.live.borrow().as_ref().map(Live::wait) else {
             return;
         };
+        let rule = self.settings.battery;
+        let wait = if self.rest.borrow().slow(rule) {
+            wait * 2
+        } else {
+            wait
+        };
         let wallpaper = Rc::downgrade(self);
         let stepped = Rc::downgrade(view);
         let timer = glib::timeout_add_local_once(wait, move || {
@@ -129,7 +138,7 @@ impl Wallpaper {
                 live.step();
             }
             view.draw();
-            if !wallpaper.rest.borrow().resting(&view.screen) {
+            if !wallpaper.rest.borrow().resting(&view.screen, rule) {
                 wallpaper.arm(&view);
             }
         });
@@ -138,8 +147,9 @@ impl Wallpaper {
 
     fn settle(self: &Rc<Self>) {
         let rest = self.rest.borrow().clone();
+        let rule = self.settings.battery;
         for view in self.views.borrow().iter() {
-            if rest.resting(&view.screen) {
+            if rest.resting(&view.screen, rule) {
                 view.halt();
             } else {
                 self.arm(view);
@@ -170,15 +180,21 @@ impl Wallpaper {
             self.settle();
         }
     }
+
+    fn keep(&self, object: impl IsA<glib::Object>) {
+        self.kept.borrow_mut().push(object.upcast());
+    }
 }
 
-fn start(app: &gtk::Application, moving: Moving) {
+fn start(app: &gtk::Application, moving: Moving, settings: Settings) {
     let wallpaper = Rc::new(Wallpaper {
         moving,
+        settings,
         colours: RefCell::new(theme::colours(&Theme::current())),
         views: RefCell::default(),
         rest: RefCell::default(),
         sway: RefCell::default(),
+        kept: RefCell::default(),
     });
     wallpaper.look(true);
     wallpaper.place(app);
@@ -192,6 +208,17 @@ fn start(app: &gtk::Application, moving: Moving) {
         if let Err(error) = heard {
             log::warn(t("Sway's events can't be followed: %s", &[&error]));
         }
+    }
+    let weak = Rc::downgrade(&wallpaper);
+    if let Some(proxy) = rest::battery(move |on| {
+        if let Some(wallpaper) = weak.upgrade() {
+            if wallpaper.rest.borrow().battery != on {
+                wallpaper.rest.borrow_mut().battery = on;
+                wallpaper.settle();
+            }
+        }
+    }) {
+        wallpaper.keep(proxy);
     }
     let weak = Rc::downgrade(&wallpaper);
     glib::timeout_add_local(LOOK, move || match weak.upgrade() {
@@ -213,17 +240,17 @@ fn start(app: &gtk::Application, moving: Moving) {
     std::mem::forget(wallpaper);
 }
 
-pub fn run(moving: Moving) -> ExitCode {
+pub fn run(moving: Moving, settings: Settings) -> ExitCode {
     let app = gtk::Application::builder()
         .application_id(ID)
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     look::start(&app, "wallpaper");
-    let waiting = RefCell::new(Some(moving));
+    let waiting = RefCell::new(Some((moving, settings)));
     app.connect_activate(move |app| {
-        if let Some(moving) = waiting.take() {
+        if let Some((moving, settings)) = waiting.take() {
             std::mem::forget(app.hold());
-            start(app, moving);
+            start(app, moving, settings);
         }
     });
     if app.run_with_args::<&str>(&[]) == glib::ExitCode::SUCCESS {
