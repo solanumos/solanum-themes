@@ -51,7 +51,11 @@ fn table<'a>(map: &'a mut Map<String, Value>, key: &str) -> Option<&'a mut Map<S
 
 fn paint(path: &Path, wanted: [i64; 2], painted: &mut Map<String, Value>) -> Option<String> {
     let left = |why: &str| Some(t("%s %s, so it's left as it is", &[&path.display(), &why]));
-    let Some(Value::Object(mut prefs)) = json(path) else {
+    let text = match yours(path) {
+        Ok(text) => text,
+        Err(problem) => return Some(problem),
+    };
+    let Ok(Value::Object(mut prefs)) = serde_json::from_str(&text) else {
         return left("isn't JSON of an object");
     };
     let Some(theme) = table(&mut prefs, "browser").and_then(|browser| table(browser, "theme"))
