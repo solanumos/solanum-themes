@@ -1,10 +1,11 @@
 use std::fs::{self, File};
+use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use solanum_common::theme::Theme;
 use solanum_common::words::t;
@@ -37,17 +38,15 @@ fn pending() -> Option<String> {
 
 pub fn want() -> io::Result<String> {
     fs::create_dir_all(state())?;
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |time| time.as_nanos());
-    let token = format!("{}.{nanos}\n", std::process::id());
+    let pid = std::process::id();
+    let unique = RandomState::new().hash_one(pid);
+    let token = format!("{pid}.{unique:016x}\n");
     atomic::write(&mark(".wanted"), token.as_bytes())?;
     Ok(token)
 }
 
-fn asker(text: &str) -> Option<(libc::pid_t, u128)> {
-    let (pid, nanos) = text.trim().split_once('.')?;
-    Some((pid.parse().ok()?, nanos.parse().ok()?))
+fn asker(text: &str) -> Option<libc::pid_t> {
+    text.trim().split_once('.')?.0.parse().ok()
 }
 
 pub fn alive(pid: libc::pid_t) -> bool {
@@ -57,17 +56,15 @@ pub fn alive(pid: libc::pid_t) -> bool {
 }
 
 pub fn overtaken(token: &str) -> bool {
-    let Some((_, mine)) = asker(token) else {
-        return false;
-    };
     let read = |name: &str| {
         atomic::read_text(&mark(name), 256)
             .ok()
-            .and_then(|text| asker(&text))
+            .map(|text| text.trim().to_string())
     };
-    let answered = read(".done").is_some_and(|(_, nanos)| nanos > mine);
-    let waiting = read(".wanted").is_some_and(|(pid, nanos)| nanos > mine && alive(pid));
-    answered || waiting
+    let Some(wanted) = read(".wanted").filter(|wanted| wanted != token.trim()) else {
+        return false;
+    };
+    asker(&wanted).is_some_and(alive) || read(".done").is_some_and(|done| done == wanted)
 }
 
 pub fn done(token: &str) {
