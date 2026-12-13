@@ -24,10 +24,12 @@ const USAGE: &str = "Usage: solanum-background FILE
        solanum-background gradient [COLOUR [COLOUR]]
        solanum-background add [--every] FILE...
        solanum-background remove FILE
+       solanum-background screen SCREEN FILE|same
        solanum-background into FOLDER THEME
        solanum-background --list
        solanum-background --yours
        solanum-background --current
+       solanum-background --screens
 
 Sets the wallpaper. Pictures come from the current theme, from yours for that
 theme in ~/.config/solanum/backgrounds/THEME, and from yours for every theme
@@ -49,6 +51,10 @@ changes with the theme.
 
 add copies pictures into yours for the current theme, or for every theme with
 --every. remove moves one of yours to the Trash.
+
+screen gives one screen its own picture; same has it show what the others show
+again. --screens lists each screen with its own picture and its make and
+model.
 
 into writes the wallpaper's Sway lines into FOLDER as solanum-theme switches
 THEME in.
@@ -326,6 +332,27 @@ fn picture(now: &Now, word: &str) -> Result<PathBuf, Failure> {
     }
 }
 
+fn screen(now: &mut Now, name: &str, word: &str) -> Result<(), Failure> {
+    if !shown::screen_name(name) {
+        return Err(Failure::Usage(t("%s isn't a screen's name", &[&name])));
+    }
+    let file = if word == "same" {
+        None
+    } else {
+        Some(picture(now, word)?)
+    };
+    now.picks.retain(|pick| pick.screen != name);
+    if let Some(file) = file {
+        let own = pictures::theme_of(&file).is_some_and(|theme| theme == now.name);
+        now.picks.push(Pick {
+            screen: name.to_string(),
+            theme: if own { now.name.clone() } else { String::new() },
+            file,
+        });
+    }
+    Ok(())
+}
+
 fn add(words: &[&str]) -> ExitCode {
     let (every, words) = match words {
         ["--every", rest @ ..] => (true, rest),
@@ -376,6 +403,29 @@ fn current() -> ExitCode {
     }
 }
 
+fn list_screens() -> ExitCode {
+    let picks = shown::picks_for(&theme::name());
+    let mut named: Vec<(String, String)> = screens::connected()
+        .into_iter()
+        .map(|screen| (screen.name, screen.about))
+        .collect();
+    for pick in &picks {
+        if !named.iter().any(|(name, _)| *name == pick.screen) {
+            named.push((pick.screen.clone(), String::new()));
+        }
+    }
+    let mut text = String::new();
+    for (name, about) in named {
+        let own = picks
+            .iter()
+            .find(|pick| pick.screen == name)
+            .map(|pick| pick.file.display().to_string())
+            .unwrap_or_default();
+        text.push_str(&format!("{name}\t{own}\t{about}\n"));
+    }
+    show(&text)
+}
+
 fn into(folder: &str, name: &str) -> ExitCode {
     let folder = Path::new(folder);
     if !theme::valid(name) || !folder.is_absolute() || !folder.is_dir() {
@@ -424,6 +474,7 @@ fn main() -> ExitCode {
         }
         ["--yours"] => listed(&pictures::mine(&theme::name())),
         ["--current"] => current(),
+        ["--screens"] => list_screens(),
         ["into", folder, name] => into(folder, name),
         ["add", rest @ ..] => add(rest),
         ["next"] => serially(next),
@@ -443,6 +494,7 @@ fn main() -> ExitCode {
             serially(|now| plain(now, rest, &["background", "accent"]))
         }
         ["remove", file] => serially(|now| remove(now, file)),
+        ["screen", name, file] => serially(|now| screen(now, name, file)),
         ["show"] => serially(|_| Ok(())),
         [file] if !file.starts_with('-') && !file.is_empty() => serially(|now| {
             now.shown = Some(Shown::Picture(picture(now, file)?));
