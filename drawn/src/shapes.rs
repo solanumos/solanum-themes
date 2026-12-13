@@ -1,11 +1,19 @@
 use crate::paint::Area;
 
+const BAYER: [f64; 16] = [
+    0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0,
+];
+
 pub(crate) const ROOT3: f64 = 1.732_050_807_568_877_2;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Point {
     pub(crate) x: f64,
     pub(crate) y: f64,
+}
+
+pub(crate) fn bayer(x: i64, y: i64) -> f64 {
+    BAYER[((y & 3) * 4 + (x & 3)) as usize]
 }
 
 pub(crate) fn hexagon(x: f64, y: f64, size: f64) -> (i64, i64, f64, f64) {

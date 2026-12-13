@@ -1,6 +1,7 @@
 mod colours;
 mod contours;
 mod cubes;
+mod dither;
 mod dots;
 mod hexagons;
 mod noise;
@@ -18,7 +19,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, render};
 
-pub const STYLES: [&str; 7] = [
+pub const STYLES: [&str; 8] = [
     "contours",
     "cubes",
     "tiles",
@@ -26,6 +27,7 @@ pub const STYLES: [&str; 7] = [
     "hexagons",
     "triangles",
     "truchet",
+    "dither",
 ];
 
 pub const LARGEST: usize = 8192;
@@ -40,6 +42,7 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "hexagons" => Box::new(hexagons::paint(colours, n, at)),
         "triangles" => Box::new(triangles::paint(colours, n, at)),
         "truchet" => Box::new(truchet::paint(colours, n, at)),
+        "dither" => Box::new(dither::paint(colours, n, at)),
         _ => Box::new(contours::paint(colours, n, at)),
     }
 }
