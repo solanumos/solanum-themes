@@ -1,9 +1,11 @@
 mod app;
 mod cells;
 mod rest;
+mod video;
 
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -16,12 +18,14 @@ use solanum_common::{log, words};
 use app::Moving;
 
 const USAGE: &str = "Usage: solanum-wallpaper
+       solanum-wallpaper still VIDEO PICTURE
 
 Plays the wallpaper solanum-background set when it moves: Life, the burst's
-loop or a drawing played slowly, on every screen without a picture of its own.
-It rests while a window covers a screen, while the screen is off or locked,
-and on battery as battery= in ~/.config/solanum/wallpaper/wallpaper.conf says.
-It starts again on SIGHUP.
+loop, a drawing played slowly or a video, on every screen without a picture of
+its own. It rests while a window covers a screen, while the screen is off or
+locked, and on battery as battery= in
+~/.config/solanum/wallpaper/wallpaper.conf says. It starts again on SIGHUP.
+still writes VIDEO's first frame into PICTURE as a PNG.
 ";
 
 const RENDERER: &str = "GSK_RENDERER";
@@ -59,6 +63,7 @@ fn play() -> ExitCode {
     let settings = Settings::load();
     match shown {
         Some(Shown::Live(kind, seed)) => app::run(Moving::Live(kind, seed), settings),
+        Some(Shown::Video(file)) => app::run(Moving::Video(file), settings),
         _ => ExitCode::SUCCESS,
     }
 }
@@ -69,6 +74,7 @@ fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
         [] => play(),
+        [word, file, out] if word == "still" => video::still(Path::new(file), Path::new(out)),
         [word] if word == "-h" || word == "--help" => {
             print!("{}", t(USAGE, &[]));
             ExitCode::SUCCESS

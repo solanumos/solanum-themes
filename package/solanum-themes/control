@@ -1,7 +1,7 @@
 Package: solanum-themes
 Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
-Depends: solanum-desktop, swaybg, qt5ct, qt6ct, gnome-themes-extra, libglib2.0-bin, ${shlibs:Depends}
+Depends: solanum-desktop, swaybg, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, gstreamer1.0-gtk4, qt5ct, qt6ct, gnome-themes-extra, libglib2.0-bin, ${shlibs:Depends}
 Recommends: solanum-themes-extra, yaru-theme-icon
 Section: x11
 Priority: optional

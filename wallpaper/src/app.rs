@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::time::Duration;
@@ -19,12 +20,14 @@ use layer_shell::LayerShell;
 
 use crate::cells::Cells;
 use crate::rest::{self, Rest};
+use crate::video::Player;
 
 const ID: &str = "org.solanumos.Wallpaper";
 const LOOK: Duration = Duration::from_secs(2);
 
 pub enum Moving {
     Live(String, u32),
+    Video(PathBuf),
 }
 
 struct View {
@@ -56,6 +59,7 @@ struct Wallpaper {
     colours: RefCell<Colours>,
     views: RefCell<Vec<Rc<View>>>,
     rest: RefCell<Rest>,
+    player: Option<Player>,
     sway: RefCell<Option<Sway>>,
     kept: RefCell<Vec<glib::Object>>,
 }
@@ -70,11 +74,23 @@ impl Wallpaper {
         let geometry = monitor.geometry();
         let width = (f64::from(geometry.width()) * scale).round().max(1.0) as usize;
         let height = (f64::from(geometry.height()) * scale).round().max(1.0) as usize;
-        let Moving::Live(kind, seed) = &self.moving;
-        let live = Live::new(kind, &self.colours.borrow(), *seed, width, height);
-        let drawn = Cells::default();
-        window.set_child(Some(&drawn));
-        let cells = Some(drawn);
+        let mut live = None;
+        let mut cells = None;
+        match &self.moving {
+            Moving::Live(kind, seed) => {
+                live = Live::new(kind, &self.colours.borrow(), *seed, width, height);
+                let drawn = Cells::default();
+                window.set_child(Some(&drawn));
+                cells = Some(drawn);
+            }
+            Moving::Video(_) => {
+                if let Some(player) = &self.player {
+                    let picture = gtk::Picture::for_paintable(&player.paintable);
+                    picture.set_content_fit(gtk::ContentFit::Cover);
+                    window.set_child(Some(&picture));
+                }
+            }
+        }
         let view = Rc::new(View {
             screen,
             window,
@@ -148,12 +164,17 @@ impl Wallpaper {
     fn settle(self: &Rc<Self>) {
         let rest = self.rest.borrow().clone();
         let rule = self.settings.battery;
+        let mut awake = false;
         for view in self.views.borrow().iter() {
             if rest.resting(&view.screen, rule) {
                 view.halt();
             } else {
+                awake = true;
                 self.arm(view);
             }
+        }
+        if let Some(player) = &self.player {
+            player.play(awake, rest.slow(rule));
         }
     }
 
@@ -186,13 +207,26 @@ impl Wallpaper {
     }
 }
 
+fn stopped(error: &str) -> ! {
+    log::error(t("the video stopped: %s", &[&error]));
+    std::process::exit(0)
+}
+
 fn start(app: &gtk::Application, moving: Moving, settings: Settings) {
+    let player = match &moving {
+        Moving::Video(file) => match Player::new(file, |error| stopped(&error)) {
+            Ok(player) => Some(player),
+            Err(error) => stopped(&error),
+        },
+        Moving::Live(..) => None,
+    };
     let wallpaper = Rc::new(Wallpaper {
         moving,
         settings,
         colours: RefCell::new(theme::colours(&Theme::current())),
         views: RefCell::default(),
         rest: RefCell::default(),
+        player,
         sway: RefCell::default(),
         kept: RefCell::default(),
     });

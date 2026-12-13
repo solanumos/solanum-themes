@@ -28,6 +28,7 @@ const USAGE: &str = "Usage: solanum-background FILE
        solanum-background logo
        solanum-background life
        solanum-background live [STYLE]
+       solanum-background video FILE
        solanum-background off
        solanum-background into FOLDER THEME
        solanum-background --list
@@ -61,11 +62,12 @@ screen gives one screen its own picture; same has it show what the others show
 again. --screens lists each screen with its own picture and its make and
 model.
 
-logo plays the burst's loop, life plays Conway's Game of Life and live plays a
-drawing slowly, in STYLE or in one picked at random. Each rests while a window
-covers its screen, while the screen is off or locked, and on battery as
-battery= says: rest, slow or play. off ends it and goes back to the theme's
-pictures. --frames prints the burst's frames.
+logo plays the burst's loop, life plays Conway's Game of Life, live plays a
+drawing slowly, in STYLE or in one picked at random, and video plays FILE over
+and over, without sound. Each rests while a window covers its screen, while
+the screen is off or locked, and on battery as battery= says: rest, slow or
+play. off ends it and goes back to the theme's pictures. --frames prints the
+burst's frames.
 
 into writes the wallpaper's Sway lines into FOLDER as solanum-theme switches
 THEME in.
@@ -320,6 +322,17 @@ fn plain(now: &mut Now, words: &[&str], defaults: &[&str]) -> Result<(), Failure
     Ok(())
 }
 
+fn video(now: &mut Now, word: &str) -> Result<(), Failure> {
+    let file =
+        fs::canonicalize(word).map_err(|error| t("%s can't be found: %s", &[&word, &error]))?;
+    if !file.is_file() || !shown::storable(&file) {
+        return Err(Failure::Said(t("%s isn't a video file", &[&word])));
+    }
+    stills::video(&file)?;
+    now.shown = Some(Shown::Video(file));
+    Ok(())
+}
+
 fn off(now: &mut Now) -> Result<(), Failure> {
     if !now.shown.as_ref().is_some_and(Shown::moves) {
         println!(
@@ -548,6 +561,7 @@ fn main() -> ExitCode {
             now.shown = Some(Shown::Live(style(Some(word), &still)?, random()));
             Ok(())
         }),
+        ["video", file] => serially(|now| video(now, file)),
         ["off"] => serially(off),
         ["remove", file] => serially(|now| remove(now, file)),
         ["screen", name, file] => serially(|now| screen(now, name, file)),
