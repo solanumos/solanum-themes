@@ -15,12 +15,14 @@ mod tiles;
 mod triangles;
 mod truchet;
 
+use std::time::Duration;
+
 pub use colours::{Colours, NAMES};
 pub use noise::seed;
 pub use paint::{Image, Rgb};
 
 use noise::Noise;
-use paint::{Area, render};
+use paint::{Area, HEIGHT, render};
 
 pub const STYLES: [&str; 10] = [
     "contours",
@@ -36,6 +38,9 @@ pub const STYLES: [&str; 10] = [
 ];
 
 pub const LARGEST: usize = 8192;
+
+const LIVE_CELL: f64 = 8.0;
+const STYLE_STEP: Duration = Duration::from_millis(500);
 
 type Painter = Box<dyn Fn(usize, &mut [Rgb]) + Sync>;
 
@@ -86,4 +91,166 @@ pub fn gradient(top: Rgb, bottom: Rgb, seed: u32, width: usize, height: usize) -
         }
     };
     render(width, height, &paint, None)
+}
+
+pub struct Frame {
+    pub columns: usize,
+    pub rows: usize,
+    pub rgb: Vec<u8>,
+    pub left: i64,
+    pub top: i64,
+    pub cell: i64,
+    pub background: Rgb,
+}
+
+impl Frame {
+    pub fn still(&self, width: usize, height: usize) -> Image {
+        let mut image = Image::filled(width, height, self.background);
+        let cell = self.cell.max(1);
+        for y in 0..image.height {
+            let cy = (y as i64 - self.top).div_euclid(cell);
+            if y < self.top.max(0) as usize || cy >= self.rows as i64 {
+                continue;
+            }
+            let row = &mut image.rgb[y * image.width * 3..(y + 1) * image.width * 3];
+            for (x, out) in row.chunks_mut(3).enumerate() {
+                let cx = (x as i64 - self.left).div_euclid(cell);
+                if (x as i64) < self.left || cx >= self.columns as i64 {
+                    continue;
+                }
+                let at = (cy as usize * self.columns + cx as usize) * 3;
+                out.copy_from_slice(&self.rgb[at..at + 3]);
+            }
+        }
+        image
+    }
+}
+
+enum Kind {
+    Style {
+        name: String,
+        cell: usize,
+        columns: usize,
+        rows: usize,
+    },
+    Burst {
+        player: burst::Player,
+        place: logo::Place,
+    },
+}
+
+pub struct Live {
+    kind: Kind,
+    colours: Colours,
+    seed: u32,
+    width: usize,
+    height: usize,
+    t: u64,
+}
+
+impl Live {
+    pub fn new(
+        kind: &str,
+        colours: &Colours,
+        seed: u32,
+        width: usize,
+        height: usize,
+    ) -> Option<Live> {
+        let (width, height) = sized(width, height);
+        let kind = match kind {
+            "burst" => Kind::Burst {
+                player: burst::Player::new(),
+                place: logo::place(width, height),
+            },
+            name if STYLES.contains(&name) => {
+                let cell = ((LIVE_CELL * height as f64 / HEIGHT).round() as usize).max(2);
+                Kind::Style {
+                    name: name.to_string(),
+                    cell,
+                    columns: width.div_ceil(cell),
+                    rows: height.div_ceil(cell),
+                }
+            }
+            _ => return None,
+        };
+        Some(Live {
+            kind,
+            colours: colours.clone(),
+            seed,
+            width,
+            height,
+            t: 0,
+        })
+    }
+
+    pub fn recolour(&mut self, colours: &Colours) {
+        self.colours = colours.clone();
+    }
+
+    pub fn wait(&self) -> Duration {
+        match &self.kind {
+            Kind::Style { .. } => STYLE_STEP,
+            Kind::Burst { player, .. } => player.hold(),
+        }
+    }
+
+    pub fn step(&mut self) {
+        self.t += 1;
+        match &mut self.kind {
+            Kind::Style { .. } => {}
+            Kind::Burst { player, .. } => player.step(),
+        }
+    }
+
+    pub fn frame(&self) -> Frame {
+        let background = self.colours.pick(&["background"]);
+        match &self.kind {
+            Kind::Style {
+                name,
+                cell,
+                columns,
+                rows,
+            } => {
+                let at = Area {
+                    width: *columns as f64,
+                    height: *rows as f64,
+                    unit: self.height as f64 / HEIGHT / *cell as f64,
+                    t: self.t as f64,
+                    least: 0.8,
+                    fine: false,
+                };
+                let n = Noise::new(self.seed);
+                let image = render(*columns, *rows, &*painter(name, &self.colours, n, at), None);
+                Frame {
+                    columns: *columns,
+                    rows: *rows,
+                    rgb: image.rgb,
+                    left: 0,
+                    top: 0,
+                    cell: *cell as i64,
+                    background,
+                }
+            }
+            Kind::Burst { player, place } => {
+                let paints = logo::paints(&self.colours).map(Rgb::bytes);
+                let mut rgb = Vec::with_capacity((logo::CELLS * logo::CELLS) as usize * 3);
+                for value in logo::grid(&player.frame()) {
+                    rgb.extend_from_slice(&paints[usize::from(value)]);
+                }
+                Frame {
+                    columns: logo::CELLS as usize,
+                    rows: logo::CELLS as usize,
+                    rgb,
+                    left: place.left,
+                    top: place.top,
+                    cell: place.scale / 4,
+                    background,
+                }
+            }
+        }
+    }
+
+    pub fn still(&self) -> Image {
+        self.frame().still(self.width, self.height)
+    }
 }
