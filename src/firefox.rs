@@ -7,6 +7,7 @@ use solanum_common::{fs as atomic, paths};
 use crate::toolkits::{config, linked, ours, yours};
 
 const IMPORT: &str = "@import url(\"solanum.css\");";
+const NAME: &str = "toolkit.legacyUserProfileCustomizations.stylesheets";
 const PREF: &str = "user_pref(\"toolkit.legacyUserProfileCustomizations.stylesheets\", true);";
 
 fn profiles() -> Vec<PathBuf> {
@@ -85,7 +86,12 @@ pub fn follow(on: bool) -> Vec<String> {
             }
         }));
         problems.extend(rewrite(&prefs, |lines| {
-            if !lines.iter().any(|line| line == PREF) {
+            let theirs = lines.iter().any(|line| {
+                line != PREF && line.contains(NAME) && !line.trim_start().starts_with("//")
+            });
+            if theirs {
+                lines.retain(|line| line != PREF);
+            } else if !lines.iter().any(|line| line == PREF) {
                 lines.push(PREF.to_string());
             }
         }));
