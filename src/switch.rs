@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::hash::{BuildHasher, RandomState};
 use std::io;
@@ -7,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use solanum_common::run::Limit;
 use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
@@ -16,6 +18,7 @@ use crate::{apps, reload, slow, store, toolkits};
 const MOST: u64 = 1 << 20;
 const DEFAULT: &str = "solanum-dark";
 const WAIT: u64 = 60;
+const WALLPAPER: u64 = 30;
 
 pub fn state() -> PathBuf {
     paths::state().join("themes")
@@ -259,6 +262,32 @@ fn settle(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn wallpaper(into: &Path, name: &str) -> Vec<String> {
+    let args = [OsStr::new("into"), into.as_os_str(), OsStr::new(name)];
+    let output = match Limit::secs(WALLPAPER).capture("solanum-background", &args) {
+        Ok(output) if output.ok() => return Vec::new(),
+        Ok(output) => output,
+        Err(error) => return vec![t("the wallpaper can't follow the theme: %s", &[&error])],
+    };
+    if output.timed_out {
+        return vec![t(
+            "the wallpaper took longer than %d seconds to follow the theme",
+            &[&WALLPAPER],
+        )];
+    }
+    let said: Vec<String> = output
+        .errors()
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.trim().to_string())
+        .collect();
+    if said.is_empty() {
+        vec![t("the wallpaper didn't follow the theme", &[])]
+    } else {
+        said
+    }
+}
+
 pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     atomic::write(&mark(".pending"), format!("{name}\n").as_bytes())
         .map_err(|error| t("the switch can't be marked: %s", &[&error]))?;
@@ -286,6 +315,7 @@ pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
     fs::write(into.join("themes/name"), format!("{name}\n")).map_err(failed)?;
     fs::write(into.join("themes/filled"), filled).map_err(failed)?;
+    problems.extend(wallpaper(&into, name));
     settle(&into).map_err(failed)?;
     let target = Path::new("themes").join(number.to_string());
     atomic::link(&target, &link())

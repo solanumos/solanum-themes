@@ -5,6 +5,10 @@ edition = "2024"
 rust-version = "1.85"
 publish = false
 
+[[bin]]
+name = "solanum-background"
+path = "src/main.rs"
+
 [dependencies]
 libc = "0.2.169"
 solanum-common = { path = "../../solanum-common" }
