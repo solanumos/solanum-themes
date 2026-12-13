@@ -1,4 +1,5 @@
 use std::fs;
+use std::io;
 use std::os::unix::fs::PermissionsExt;
 
 use solanum_common::words::t;
@@ -6,7 +7,7 @@ use solanum_common::{fs as atomic, paths};
 
 use crate::apps::installed;
 use crate::jsonc::{skip, string};
-use crate::toolkits::{config, filled, yours};
+use crate::toolkits::{config, filled, ours, yours};
 
 const SETTING: &str = "\n  \"theme\": \"Solanum\"";
 
@@ -79,6 +80,13 @@ fn settings() -> Option<String> {
         .map(|error| t("%s can't be written: %s", &[&path.display(), &error]))
 }
 
+fn sum(data: &[u8]) -> String {
+    let hash = data.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}\n")
+}
+
 fn theme() -> Option<String> {
     let data = match atomic::read(&filled("zed.json"), 1 << 20) {
         Ok(data) => data,
@@ -86,13 +94,30 @@ fn theme() -> Option<String> {
     };
     let folder = config().join("zed/themes");
     let path = folder.join("solanum.json");
-    if atomic::read(&path, 1 << 20).is_ok_and(|now| now == data) {
+    let mark = paths::state().join("editors/zed.sum");
+    let link = fs::symlink_metadata(&path).is_ok_and(|info| info.is_symlink());
+    let now = atomic::read(&path, 1 << 20);
+    if !link && now.as_ref().is_ok_and(|now| *now == data) {
         return None;
     }
-    fs::create_dir_all(&folder)
-        .and_then(|()| atomic::write(&path, &data))
+    let last = atomic::read_text(&mark, 64).ok();
+    let free = ours(&path)
+        || match &now {
+            Ok(now) => last == Some(sum(now)),
+            Err(error) => error.kind() == io::ErrorKind::NotFound && !link,
+        };
+    if !free {
+        return None;
+    }
+    let written = fs::create_dir_all(&folder).and_then(|()| atomic::install(&path, &data, 0o644));
+    if let Err(error) = written {
+        return Some(t("%s can't be written: %s", &[&path.display(), &error]));
+    }
+    mark.parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| atomic::write(&mark, sum(&data).as_bytes()))
         .err()
-        .map(|error| t("%s can't be written: %s", &[&path.display(), &error]))
+        .map(|error| t("%s can't be written: %s", &[&mark.display(), &error]))
 }
 
 pub fn follow() -> Vec<String> {
