@@ -1,5 +1,6 @@
 mod app;
 mod cells;
+mod choose;
 mod rest;
 mod video;
 
@@ -19,6 +20,7 @@ use app::Moving;
 
 const USAGE: &str = "Usage: solanum-wallpaper
        solanum-wallpaper still VIDEO PICTURE
+       solanum-wallpaper choose
 
 Plays the wallpaper solanum-background set when it moves: Life, the burst's
 loop, a drawing played slowly or a video, on every screen without a picture of
@@ -27,7 +29,8 @@ minutes. It rests while a window covers a screen, while the screen is off or
 locked, and on battery as battery= in
 ~/.config/solanum/wallpaper/wallpaper.conf says. It takes a new theme's
 colours as the theme switches. It starts again on SIGHUP. still writes VIDEO's
-first frame into PICTURE as a PNG.
+first frame into PICTURE as a PNG. choose asks for pictures and prints each
+one's path.
 ";
 
 const RENDERER: &str = "GSK_RENDERER";
@@ -91,6 +94,7 @@ fn main() -> ExitCode {
     match args.as_slice() {
         [] => play(),
         [word, file, out] if word == "still" => video::still(Path::new(file), Path::new(out)),
+        [word] if word == "choose" => choose::run(),
         [word] if word == "-h" || word == "--help" => {
             print!("{}", t(USAGE, &[]));
             ExitCode::SUCCESS

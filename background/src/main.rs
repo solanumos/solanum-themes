@@ -1,6 +1,8 @@
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::os::fd::AsRawFd;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
@@ -22,7 +24,7 @@ const USAGE: &str = "Usage: solanum-background FILE
        solanum-background keep
        solanum-background colour [COLOUR [COLOUR]]
        solanum-background gradient [COLOUR [COLOUR]]
-       solanum-background add [--every] FILE...
+       solanum-background add [--every] [FILE...]
        solanum-background remove FILE
        solanum-background screen SCREEN FILE|same
        solanum-background logo
@@ -57,7 +59,8 @@ background to the accent unless you name others. A drawing or a colour by name
 changes with the theme.
 
 add copies pictures into yours for the current theme, or for every theme with
---every. remove moves one of yours to the Trash.
+--every. Without files it opens the file chooser. remove moves one of yours to
+the Trash.
 
 screen gives one screen its own picture; same has it show what the others show
 again. --screens lists each screen with its own picture and its make and
@@ -76,6 +79,7 @@ THEME in.
 
 const WAIT: u64 = 60;
 const SWITCH: u64 = 120;
+const CHOOSING: u64 = 3600;
 const THEMES_FOLDER: &str = "themes";
 
 struct Now {
@@ -400,17 +404,39 @@ fn screen(now: &mut Now, name: &str, word: &str) -> Result<(), Failure> {
     Ok(())
 }
 
+fn choose() -> Result<Vec<PathBuf>, String> {
+    let output = Limit::secs(CHOOSING)
+        .capture("solanum-wallpaper", &["choose"])
+        .map_err(|error| t("the file chooser can't open: %s", &[&error]))?;
+    if !output.ok() {
+        return Err(t(
+            "the file chooser can't open: %s",
+            &[&last_line(&output.errors())],
+        ));
+    }
+    Ok(output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|part| !part.is_empty())
+        .map(|part| PathBuf::from(OsStr::from_bytes(part)))
+        .collect())
+}
+
 fn add(words: &[&str]) -> ExitCode {
     let (every, words) = match words {
         ["--every", rest @ ..] => (true, rest),
         rest => (false, rest),
     };
-    if words.is_empty() {
-        return misused("");
-    }
     let name = theme::name();
     let folder = pictures::yours((!every).then_some(name.as_str()));
-    let files: Vec<PathBuf> = words.iter().map(PathBuf::from).collect();
+    let files = if words.is_empty() {
+        match choose() {
+            Ok(files) => files,
+            Err(error) => return failed(&error),
+        }
+    } else {
+        words.iter().map(PathBuf::from).collect()
+    };
     let mut added = 0;
     let mut left = 0;
     for file in &files {
