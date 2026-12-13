@@ -11,7 +11,7 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::{reload, slow, store, toolkits};
+use crate::{apps, reload, slow, store, toolkits};
 
 const MOST: u64 = 1 << 20;
 const DEFAULT: &str = "solanum-dark";
@@ -184,6 +184,32 @@ fn hashed(mut hash: u64, relative: &Path, data: &[u8]) -> u64 {
     hash
 }
 
+fn unknown(text: &str) -> Option<&str> {
+    let standard = Theme::default();
+    text.match_indices("{{ ").find_map(|(at, _)| {
+        let rest = &text[at + 3..];
+        let name = &rest[..rest.find(" }}")?];
+        let plain = !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'));
+        (plain && standard.fill(&format!("{{{{ {name} }}}}")).is_err()).then_some(name)
+    })
+}
+
+fn asks(file: &Path, key: &str) -> String {
+    match apps::package(file) {
+        Some(package) => t(
+            "%s, from %s, asks for %s, which isn't a theme key",
+            &[&file.display(), &package, &key],
+        ),
+        None => t(
+            "%s asks for %s, which isn't a theme key",
+            &[&file.display(), &key],
+        ),
+    }
+}
+
 fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Result<String, String> {
     let root = Path::new(paths::SHARE).join("templates");
     let mut hash = START;
@@ -200,9 +226,10 @@ fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Result<String, Str
             }
             None => String::from_utf8_lossy(&data).into_owned(),
         };
-        let filled = theme
-            .fill(&text)
-            .map_err(|error| failed(error.to_string()))?;
+        let filled = theme.fill(&text).map_err(|error| match unknown(&text) {
+            Some(key) => asks(source.as_deref().unwrap_or(&template), key),
+            None => failed(error.to_string()),
+        })?;
         let target = into.join(&relative);
         fs::create_dir_all(target.parent().unwrap_or(into))
             .and_then(|()| fs::write(&target, filled))

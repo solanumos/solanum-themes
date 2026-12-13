@@ -23,6 +23,19 @@ pub fn installed(program: &str) -> bool {
     })
 }
 
+pub fn package(path: &Path) -> Option<String> {
+    let path = path.to_str()?;
+    let output = Limit::secs(10)
+        .english()
+        .capture("dpkg-query", &["-S", path])
+        .ok()
+        .filter(|output| output.ok())?;
+    output.text().lines().find_map(|line| {
+        let owners = line.strip_suffix(path)?.strip_suffix(": ")?;
+        (!owners.starts_with("diversion by ")).then(|| owners.to_string())
+    })
+}
+
 fn takes(process: &Path, signal: libc::c_int) -> bool {
     let status = fs::read_to_string(process.join("status")).unwrap_or_default();
     let bit = 1u64 << (signal - 1);
