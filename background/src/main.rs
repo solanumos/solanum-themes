@@ -20,6 +20,8 @@ const USAGE: &str = "Usage: solanum-background FILE
        solanum-background show
        solanum-background draw [STYLE]
        solanum-background keep
+       solanum-background colour [COLOUR [COLOUR]]
+       solanum-background gradient [COLOUR [COLOUR]]
        solanum-background into FOLDER THEME
        solanum-background --list
        solanum-background --yours
@@ -36,7 +38,11 @@ names yours and --current names what is shown.
 
 draw draws one in the theme's colours, in STYLE or in one picked at random:
 contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus or
-burst. keep keeps the drawing in yours for the current theme. A drawing
+burst. keep keeps the drawing in yours for the current theme. colour makes the
+wallpaper one colour, the theme's background unless you name another: one like
+#1e1e2e, or one of the theme's by name, such as accent. With two it runs from
+the first at the top to the second at the bottom, as gradient does, from the
+background to the accent unless you name others. A drawing or a colour by name
 changes with the theme.
 
 into writes the wallpaper's Sway lines into FOLDER as solanum-theme switches
@@ -263,6 +269,25 @@ fn keep_drawing(now: &mut Now) -> Result<(), Failure> {
     Ok(())
 }
 
+fn plain(now: &mut Now, words: &[&str], defaults: &[&str]) -> Result<(), Failure> {
+    let rest = &defaults[words.len().min(defaults.len())..];
+    let chosen: Vec<&str> = words.iter().chain(rest).copied().collect();
+    for word in &chosen {
+        if !shown::shade_word(word) || theme::shade(&now.theme, word).is_none() {
+            return Err(Failure::Usage(t(
+                "%s isn't a colour: give one like #1e1e2e, or one of the theme's by name, such as accent",
+                &[word],
+            )));
+        }
+    }
+    now.shown = Some(match chosen.as_slice() {
+        [only] => Shown::Colour(only.to_string()),
+        [top, bottom, ..] => Shown::Gradient(top.to_string(), bottom.to_string()),
+        [] => return Err(Failure::Usage(String::new())),
+    });
+    Ok(())
+}
+
 fn picture(now: &Now, word: &str) -> Result<PathBuf, Failure> {
     let listed = std::path::absolute(word)
         .ok()
@@ -350,6 +375,12 @@ fn main() -> ExitCode {
             Ok(())
         }),
         ["keep"] => serially(keep_drawing),
+        ["colour", rest @ ..] if rest.len() <= 2 => {
+            serially(|now| plain(now, rest, &["background"]))
+        }
+        ["gradient", rest @ ..] if rest.len() <= 2 => {
+            serially(|now| plain(now, rest, &["background", "accent"]))
+        }
         ["show"] => serially(|_| Ok(())),
         [file] if !file.starts_with('-') && !file.is_empty() => serially(|now| {
             now.shown = Some(Shown::Picture(picture(now, file)?));
