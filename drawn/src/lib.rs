@@ -6,6 +6,7 @@ mod cubes;
 mod dither;
 mod dots;
 mod hexagons;
+mod life;
 mod logo;
 mod noise;
 mod paint;
@@ -41,6 +42,7 @@ pub const LARGEST: usize = 8192;
 
 const LIVE_CELL: f64 = 8.0;
 const STYLE_STEP: Duration = Duration::from_millis(500);
+const LIFE_STEP: Duration = Duration::from_millis(125);
 
 type Painter = Box<dyn Fn(usize, &mut [Rgb]) + Sync>;
 
@@ -133,6 +135,10 @@ enum Kind {
         columns: usize,
         rows: usize,
     },
+    Life {
+        game: Box<life::Game>,
+        place: life::Place,
+    },
     Burst {
         player: burst::Player,
         place: logo::Place,
@@ -158,6 +164,13 @@ impl Live {
     ) -> Option<Live> {
         let (width, height) = sized(width, height);
         let kind = match kind {
+            "life" => {
+                let place = life::place(width, height);
+                Kind::Life {
+                    game: Box::new(life::Game::new(seed, place.columns, place.rows)),
+                    place,
+                }
+            }
             "burst" => Kind::Burst {
                 player: burst::Player::new(),
                 place: logo::place(width, height),
@@ -190,6 +203,7 @@ impl Live {
     pub fn wait(&self) -> Duration {
         match &self.kind {
             Kind::Style { .. } => STYLE_STEP,
+            Kind::Life { .. } => LIFE_STEP,
             Kind::Burst { player, .. } => player.hold(),
         }
     }
@@ -198,6 +212,7 @@ impl Live {
         self.t += 1;
         match &mut self.kind {
             Kind::Style { .. } => {}
+            Kind::Life { game, .. } => game.step(),
             Kind::Burst { player, .. } => player.step(),
         }
     }
@@ -228,6 +243,24 @@ impl Live {
                     left: 0,
                     top: 0,
                     cell: *cell as i64,
+                    background,
+                }
+            }
+            Kind::Life { game, place } => {
+                let ink = self.colours.pick(&["foreground"]);
+                let paints =
+                    life::INKS.map(|percent| life::blend(background, ink, percent).bytes());
+                let mut rgb = Vec::with_capacity(game.ages().len() * 3);
+                for age in game.ages() {
+                    rgb.extend_from_slice(&paints[usize::from(*age).min(paints.len() - 1)]);
+                }
+                Frame {
+                    columns: game.columns(),
+                    rows: game.rows(),
+                    rgb,
+                    left: place.left as i64,
+                    top: place.top as i64,
+                    cell: place.pitch as i64,
                     background,
                 }
             }
