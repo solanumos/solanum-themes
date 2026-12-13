@@ -9,6 +9,7 @@ mod plates;
 mod shapes;
 mod tiles;
 mod triangles;
+mod truchet;
 
 pub use colours::{Colours, NAMES};
 pub use noise::seed;
@@ -17,13 +18,14 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, render};
 
-pub const STYLES: [&str; 6] = [
+pub const STYLES: [&str; 7] = [
     "contours",
     "cubes",
     "tiles",
     "dots",
     "hexagons",
     "triangles",
+    "truchet",
 ];
 
 pub const LARGEST: usize = 8192;
@@ -37,6 +39,7 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "dots" => Box::new(dots::paint(colours, n, at)),
         "hexagons" => Box::new(hexagons::paint(colours, n, at)),
         "triangles" => Box::new(triangles::paint(colours, n, at)),
+        "truchet" => Box::new(truchet::paint(colours, n, at)),
         _ => Box::new(contours::paint(colours, n, at)),
     }
 }
