@@ -1,0 +1,106 @@
+use std::collections::HashSet;
+use std::io::{Read, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::net::UnixStream;
+use std::thread;
+
+use solanum_common::look::gtk::glib;
+use solanum_common::sway::ipc::WindowChange;
+use solanum_common::sway::{Event, EventType, Fallible, Node, NodeType, Sway};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Rest {
+    pub covered: HashSet<String>,
+}
+
+impl Rest {
+    pub fn resting(&self, screen: &str) -> bool {
+        self.covered.contains(screen)
+    }
+}
+
+fn full(node: &Node, mode: u8) -> bool {
+    node.fullscreen_mode == Some(mode)
+        || node
+            .nodes
+            .iter()
+            .chain(&node.floating_nodes)
+            .any(|child| full(child, mode))
+}
+
+fn busy(workspace: &Node) -> bool {
+    !workspace.nodes.is_empty() || workspace.floating_nodes.iter().any(|node| full(node, 1))
+}
+
+pub fn covered(sway: &mut Sway) -> Option<HashSet<String>> {
+    let outputs = sway.outputs().ok()?;
+    let tree = sway.tree().ok()?;
+    let shown: Vec<&Node> = tree
+        .nodes
+        .iter()
+        .filter(|output| output.node_type == NodeType::Output)
+        .filter(|output| {
+            !output
+                .name
+                .as_deref()
+                .is_some_and(|name| name.starts_with("__"))
+        })
+        .collect();
+    let everywhere = shown.iter().any(|output| full(output, 2));
+    let mut covered = HashSet::new();
+    for output in outputs.iter().filter(|output| output.active) {
+        let visible = shown
+            .iter()
+            .filter(|node| node.name.as_deref() == Some(output.name.as_str()))
+            .flat_map(|node| &node.nodes)
+            .find(|workspace| {
+                workspace.name.is_some() && workspace.name == output.current_workspace
+            });
+        if everywhere || visible.is_some_and(busy) {
+            covered.insert(output.name.clone());
+        }
+    }
+    Some(covered)
+}
+
+pub fn follow(sway: &Sway, heard: impl Fn() + 'static) -> Fallible<()> {
+    let events = sway.events(&[EventType::Window, EventType::Workspace, EventType::Output])?;
+    let (reader, mut writer) = UnixStream::pair()?;
+    reader.set_nonblocking(true)?;
+    thread::Builder::new()
+        .name(String::from("wallpaper-events"))
+        .spawn(move || {
+            for event in events {
+                let unseen = matches!(
+                    &event,
+                    Event::Window(window) if matches!(
+                        window.change,
+                        WindowChange::Title | WindowChange::Mark | WindowChange::Urgent | WindowChange::Focus
+                    )
+                );
+                if !unseen && writer.write_all(&[1]).is_err() {
+                    return;
+                }
+            }
+        })?;
+    let condition = glib::IOCondition::IN | glib::IOCondition::HUP;
+    glib::unix_fd_add_local(reader.as_raw_fd(), condition, move |_, condition| {
+        let mut gone = condition.contains(glib::IOCondition::HUP);
+        let mut buffer = [0u8; 256];
+        loop {
+            match (&reader).read(&mut buffer) {
+                Ok(0) => gone = true,
+                Ok(_) => continue,
+                Err(_) => {}
+            }
+            break;
+        }
+        heard();
+        if gone {
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
+        }
+    });
+    Ok(())
+}

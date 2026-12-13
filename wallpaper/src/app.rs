@@ -4,8 +4,11 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use solanum_background::{shown, theme};
+use solanum_common::log;
 use solanum_common::look::{self, Layer, gtk, layer_shell};
+use solanum_common::sway::Sway;
 use solanum_common::theme::Theme;
+use solanum_common::words::t;
 use solanum_drawn::{Colours, Live};
 
 use gtk::prelude::*;
@@ -13,6 +16,7 @@ use gtk::{gdk, gio, glib};
 use layer_shell::LayerShell;
 
 use crate::cells::Cells;
+use crate::rest::{self, Rest};
 
 const ID: &str = "org.solanumos.Wallpaper";
 
@@ -21,6 +25,7 @@ pub enum Moving {
 }
 
 struct View {
+    screen: String,
     window: gtk::Window,
     cells: Option<Cells>,
     live: RefCell<Option<Live>>,
@@ -46,10 +51,12 @@ struct Wallpaper {
     moving: Moving,
     colours: RefCell<Colours>,
     views: RefCell<Vec<Rc<View>>>,
+    rest: RefCell<Rest>,
+    sway: RefCell<Option<Sway>>,
 }
 
 impl Wallpaper {
-    fn view(&self, app: &gtk::Application, monitor: &gdk::Monitor) -> Rc<View> {
+    fn view(&self, app: &gtk::Application, monitor: &gdk::Monitor, screen: String) -> Rc<View> {
         let window = gtk::Window::new();
         window.set_application(Some(app));
         look::layer(&window, Layer::Background, Some(monitor));
@@ -64,6 +71,7 @@ impl Wallpaper {
         window.set_child(Some(&drawn));
         let cells = Some(drawn);
         let view = Rc::new(View {
+            screen,
             window,
             cells,
             live: RefCell::new(live),
@@ -94,7 +102,7 @@ impl Wallpaper {
                 .map(|name| name.to_string())
                 .unwrap_or_default();
             if !own.contains(&screen) {
-                views.push(self.view(app, &monitor));
+                views.push(self.view(app, &monitor, screen));
             }
         }
         self.views.replace(views);
@@ -119,14 +127,39 @@ impl Wallpaper {
                 live.step();
             }
             view.draw();
-            wallpaper.arm(&view);
+            if !wallpaper.rest.borrow().resting(&view.screen) {
+                wallpaper.arm(&view);
+            }
         });
         view.timer.replace(Some(timer));
     }
 
     fn settle(self: &Rc<Self>) {
+        let rest = self.rest.borrow().clone();
         for view in self.views.borrow().iter() {
-            self.arm(view);
+            if rest.resting(&view.screen) {
+                view.halt();
+            } else {
+                self.arm(view);
+            }
+        }
+    }
+
+    fn look(self: &Rc<Self>) {
+        let mut sway = self.sway.borrow_mut();
+        if sway.is_none() {
+            *sway = Sway::connect().ok();
+        }
+        let mut rest = self.rest.borrow().clone();
+        if let Some(sway) = sway.as_mut() {
+            if let Some(covered) = rest::covered(sway) {
+                rest.covered = covered;
+            }
+        }
+        drop(sway);
+        if rest != *self.rest.borrow() {
+            self.rest.replace(rest);
+            self.settle();
         }
     }
 }
@@ -136,8 +169,22 @@ fn start(app: &gtk::Application, moving: Moving) {
         moving,
         colours: RefCell::new(theme::colours(&Theme::current())),
         views: RefCell::default(),
+        rest: RefCell::default(),
+        sway: RefCell::default(),
     });
+    wallpaper.look();
     wallpaper.place(app);
+    if let Ok(sway) = Sway::connect() {
+        let weak = Rc::downgrade(&wallpaper);
+        let heard = rest::follow(&sway, move || {
+            if let Some(wallpaper) = weak.upgrade() {
+                wallpaper.look();
+            }
+        });
+        if let Err(error) = heard {
+            log::warn(t("Sway's events can't be followed: %s", &[&error]));
+        }
+    }
     if let Some(display) = gdk::Display::default() {
         let weak = Rc::downgrade(&wallpaper);
         let held = app.downgrade();

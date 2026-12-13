@@ -62,8 +62,9 @@ again. --screens lists each screen with its own picture and its make and
 model.
 
 logo plays the burst's loop, life plays Conway's Game of Life and live plays a
-drawing slowly, in STYLE or in one picked at random. off ends it and goes back
-to the theme's pictures. --frames prints the burst's frames.
+drawing slowly, in STYLE or in one picked at random. Each rests while a window
+covers its screen. off ends it and goes back to the theme's pictures. --frames
+prints the burst's frames.
 
 into writes the wallpaper's Sway lines into FOLDER as solanum-theme switches
 THEME in.

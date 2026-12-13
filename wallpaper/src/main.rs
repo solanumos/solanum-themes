@@ -1,5 +1,6 @@
 mod app;
 mod cells;
+mod rest;
 
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
@@ -17,7 +18,7 @@ const USAGE: &str = "Usage: solanum-wallpaper
 
 Plays the wallpaper solanum-background set when it moves: Life, the burst's
 loop or a drawing played slowly, on every screen without a picture of its own.
-It starts again on SIGHUP.
+It rests while a window covers a screen. It starts again on SIGHUP.
 ";
 
 const RENDERER: &str = "GSK_RENDERER";
