@@ -1,0 +1,43 @@
+mod colours;
+mod contours;
+mod cubes;
+mod noise;
+mod paint;
+mod plates;
+mod shapes;
+
+pub use colours::{Colours, NAMES};
+pub use noise::seed;
+pub use paint::{Image, Rgb};
+
+use noise::Noise;
+use paint::{Area, render};
+
+pub const STYLES: [&str; 2] = ["contours", "cubes"];
+
+pub const LARGEST: usize = 8192;
+
+type Painter = Box<dyn Fn(usize, &mut [Rgb]) + Sync>;
+
+fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
+    match style {
+        "cubes" => Box::new(cubes::paint(colours, n, at)),
+        _ => Box::new(contours::paint(colours, n, at)),
+    }
+}
+
+fn sized(width: usize, height: usize) -> (usize, usize) {
+    (width.clamp(1, LARGEST), height.clamp(1, LARGEST))
+}
+
+pub fn draw(style: &str, colours: &Colours, seed: u32, width: usize, height: usize) -> Image {
+    let (width, height) = sized(width, height);
+    let n = Noise::new(seed);
+    let at = Area::still(width, height);
+    render(
+        width,
+        height,
+        &*painter(style, colours, n, at),
+        Some(n.grain()),
+    )
+}
