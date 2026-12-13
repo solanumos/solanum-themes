@@ -48,7 +48,7 @@ profiles unless browsers=no, both in ~/.config/solanum/themes/follow.conf.
 After a switch, follow runs apart, so set doesn't wait for it. Neovim follows
 through LazyVim, or with colorscheme solanum in a config of your own. VS Code
 and VSCodium follow through one extension, Solanum themes, unless you picked a
-theme of your own in them.";
+theme of your own in them; uninstall the extension and it isn't put back.";
 
 fn show(text: &str) -> ExitCode {
     let _ = std::io::stdout().write_all(text.as_bytes());

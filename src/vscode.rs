@@ -308,7 +308,12 @@ pub fn refresh() -> Vec<String> {
     let file = pack.to_string_lossy();
     for editor in editors {
         let mark = folder.join(format!("{}.sum", editor.command));
-        if editor.holds() && marked(&mark, &sum) {
+        let wanted = if editor.holds() {
+            !marked(&mark, &sum)
+        } else {
+            !mark.exists()
+        };
+        if !wanted {
             continue;
         }
         let asked = ["--install-extension", file.as_ref(), "--force"];
