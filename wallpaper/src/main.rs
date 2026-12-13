@@ -5,12 +5,13 @@ mod rest;
 mod video;
 
 use std::ffi::OsString;
+use std::fs;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use solanum_background::settings::Settings;
+use solanum_background::settings::{Renderer, Settings};
 use solanum_background::shown::Shown;
 use solanum_common::look::gtk::glib;
 use solanum_common::words::t;
@@ -27,15 +28,18 @@ loop, a drawing played slowly or a video, on every screen without a picture of
 its own. With change= set, it moves on to the next picture every change=
 minutes. It rests while a window covers a screen, while the screen is off or
 locked, and on battery as battery= in
-~/.config/solanum/wallpaper/wallpaper.conf says. It takes a new theme's
-colours as the theme switches. It starts again on SIGHUP. still writes VIDEO's
-first frame into PICTURE as a PNG. choose asks for pictures and prints each
-one's path.
+~/.config/solanum/wallpaper/wallpaper.conf says. renderer= there says how it
+draws: auto, the default, draws with cairo and plays a video with GL when a
+GPU's render node is there, and gl or cairo always draws with that one.
+GSK_RENDERER, when set, wins. It takes a new theme's colours as the theme
+switches. It starts again on SIGHUP. still writes VIDEO's first frame into
+PICTURE as a PNG. choose asks for pictures and prints each one's path.
 ";
 
 const RENDERER: &str = "GSK_RENDERER";
+const NODES: &str = "/dev/dri";
 
-static DRAWN: AtomicBool = AtomicBool::new(false);
+static CHOSEN: AtomicBool = AtomicBool::new(false);
 
 fn again() -> ! {
     let mut args = std::env::args_os();
@@ -44,7 +48,7 @@ fn again() -> ! {
         .unwrap_or_else(|| OsString::from("solanum-wallpaper"));
     let mut command = Command::new(&program);
     command.args(args);
-    if DRAWN.load(Ordering::Relaxed) {
+    if CHOSEN.load(Ordering::Relaxed) {
         command.env_remove(RENDERER);
     }
     let error = command.exec();
@@ -65,20 +69,41 @@ fn rotation(minutes: u64) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn drawn() {
-    if std::env::var_os(RENDERER).is_none() {
-        unsafe { std::env::set_var(RENDERER, "cairo") };
-        DRAWN.store(true, Ordering::Relaxed);
+fn render_node() -> bool {
+    let Ok(entries) = fs::read_dir(NODES) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        entry.file_name().as_encoded_bytes().starts_with(b"renderD")
+            && fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(entry.path())
+                .is_ok()
+    })
+}
+
+fn renderer(wanted: Renderer, shown: &Shown) {
+    if std::env::var_os(RENDERER).is_some() {
+        return;
     }
+    let name = match wanted {
+        Renderer::Gl => "gl",
+        Renderer::Cairo => "cairo",
+        Renderer::Auto if matches!(shown, Shown::Video(_)) && render_node() => "gl",
+        Renderer::Auto => "cairo",
+    };
+    unsafe { std::env::set_var(RENDERER, name) };
+    CHOSEN.store(true, Ordering::Relaxed);
 }
 
 fn play() -> ExitCode {
     let shown = Shown::read();
-    if matches!(shown, Some(Shown::Live(..))) {
-        drawn();
+    let settings = Settings::load();
+    if let Some(moving) = shown.as_ref().filter(|shown| shown.moves()) {
+        renderer(settings.renderer, moving);
     }
     glib::unix_signal_add_local(libc::SIGHUP, || again());
-    let settings = Settings::load();
     match shown {
         Some(Shown::Live(kind, seed)) => app::run(Moving::Live(kind, seed), settings),
         Some(Shown::Video(file)) => app::run(Moving::Video(file), settings),

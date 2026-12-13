@@ -70,8 +70,9 @@ logo plays the burst's loop, life plays Conway's Game of Life, live plays a
 drawing slowly, in STYLE or in one picked at random, and video plays FILE over
 and over, without sound. Each rests while a window covers its screen, while
 the screen is off or locked, and on battery as battery= says: rest, slow or
-play. off ends it and goes back to the theme's pictures. --frames prints the
-burst's frames.
+play. renderer= says how they draw: auto, gl or cairo; auto draws with cairo,
+and plays a video with GL when there's a GPU's render node. off ends it and
+goes back to the theme's pictures. --frames prints the burst's frames.
 
 into writes the wallpaper's Sway lines into FOLDER as solanum-theme switches
 THEME in.

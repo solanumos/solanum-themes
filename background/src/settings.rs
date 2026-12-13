@@ -14,6 +14,13 @@ pub enum Battery {
     Play,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Renderer {
+    Auto,
+    Gl,
+    Cairo,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
     pub whose: Whose,
@@ -21,6 +28,7 @@ pub struct Settings {
     pub change: u64,
     pub fit: &'static str,
     pub battery: Battery,
+    pub renderer: Renderer,
 }
 
 impl Settings {
@@ -44,12 +52,18 @@ impl Settings {
             Some("play") => Battery::Play,
             _ => Battery::Rest,
         };
+        let renderer = match conf.word("renderer", &["auto", "gl", "cairo"]).as_deref() {
+            Some("gl") => Renderer::Gl,
+            Some("cairo") => Renderer::Cairo,
+            _ => Renderer::Auto,
+        };
         Settings {
             whose,
             shuffle: conf.word("order", &["turn", "shuffle"]).as_deref() == Some("shuffle"),
             change: conf.number("change", 0..=1440).unwrap_or(0),
             fit,
             battery,
+            renderer,
         }
     }
 }
