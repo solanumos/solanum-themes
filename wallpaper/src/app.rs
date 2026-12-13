@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use solanum_background::settings::Settings;
 use solanum_background::{shown, theme};
-use solanum_common::look::{self, Layer, gtk, layer_shell};
+use solanum_common::look::{self, Layer, gtk};
 use solanum_common::sway::Sway;
 use solanum_common::theme::Theme;
 use solanum_common::words::t;
@@ -16,7 +16,6 @@ use solanum_drawn::{Colours, Live};
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use layer_shell::LayerShell;
 
 use crate::cells::Cells;
 use crate::rest::{self, Rest};
@@ -24,6 +23,7 @@ use crate::video::Player;
 
 const ID: &str = "org.solanumos.Wallpaper";
 const LOOK: Duration = Duration::from_secs(2);
+const SETTLE: Duration = Duration::from_secs(1);
 const SWAP: Duration = Duration::from_secs(1);
 
 pub enum Moving {
@@ -64,6 +64,8 @@ struct Wallpaper {
     rest: RefCell<Rest>,
     player: Option<Player>,
     sway: RefCell<Option<Sway>>,
+    backgrounds: RefCell<BTreeSet<u32>>,
+    raising: RefCell<Option<glib::SourceId>>,
     kept: RefCell<Vec<glib::Object>>,
 }
 
@@ -78,7 +80,6 @@ impl Wallpaper {
         let window = gtk::Window::new();
         window.set_application(Some(app));
         look::layer(&window, Layer::Background, Some(monitor));
-        window.set_layer(layer_shell::Layer::Bottom);
         let scale = monitor.scale().max(0.25);
         let geometry = monitor.geometry();
         let width = (f64::from(geometry.width()) * scale).round().max(1.0) as usize;
@@ -149,6 +150,25 @@ impl Wallpaper {
         });
     }
 
+    fn above(self: &Rc<Self>, backgrounds: BTreeSet<u32>) {
+        let fresh = !backgrounds.is_subset(&self.backgrounds.borrow());
+        self.backgrounds.replace(backgrounds);
+        if !fresh {
+            return;
+        }
+        if let Some(waiting) = self.raising.take() {
+            waiting.remove();
+        }
+        let weak = Rc::downgrade(self);
+        let waiting = glib::timeout_add_local_once(SETTLE, move || {
+            if let Some(wallpaper) = weak.upgrade() {
+                wallpaper.raising.take();
+                wallpaper.place();
+            }
+        });
+        self.raising.replace(Some(waiting));
+    }
+
     fn arm(self: &Rc<Self>, view: &Rc<View>) {
         if view.timer.borrow().is_some() {
             return;
@@ -216,8 +236,9 @@ impl Wallpaper {
         if sway.is_none() {
             *sway = Sway::connect().ok();
         }
+        let seen = rest::seen();
         let mut rest = self.rest.borrow().clone();
-        rest.locked = rest::locked();
+        rest.locked = seen.locked;
         if let Some(sway) = sway.as_mut() {
             if everything {
                 if let Some(covered) = rest::covered(sway) {
@@ -233,6 +254,7 @@ impl Wallpaper {
             self.rest.replace(rest);
             self.settle();
         }
+        self.above(seen.backgrounds);
     }
 
     fn keep(&self, object: impl IsA<glib::Object>) {
@@ -262,6 +284,8 @@ fn start(app: &gtk::Application, moving: Moving, settings: Settings) {
         rest: RefCell::default(),
         player,
         sway: RefCell::default(),
+        backgrounds: RefCell::default(),
+        raising: RefCell::default(),
         kept: RefCell::default(),
     });
     wallpaper.look(true);

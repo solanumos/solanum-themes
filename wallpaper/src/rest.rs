@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
@@ -14,6 +14,7 @@ use solanum_common::sway::{Event, EventType, Fallible, Node, NodeType, Sway};
 use gio::prelude::*;
 
 const LOCKERS: [&[u8]; 2] = [b"swaylock", b"solanum-lock"];
+const SWAYBG: &[u8] = b"swaybg";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rest {
@@ -91,22 +92,39 @@ pub fn covered(sway: &mut Sway) -> Option<HashSet<String>> {
     Some(covered)
 }
 
-pub fn locked() -> bool {
+#[derive(Default)]
+pub struct Seen {
+    pub locked: bool,
+    pub backgrounds: BTreeSet<u32>,
+}
+
+pub fn seen() -> Seen {
     let uid = unsafe { libc::getuid() };
+    let mut seen = Seen::default();
     let Ok(entries) = fs::read_dir("/proc") else {
-        return false;
+        return seen;
     };
-    entries.flatten().any(|entry| {
-        let numbered = entry
+    for entry in entries.flatten() {
+        let Some(pid) = entry
             .file_name()
-            .as_encoded_bytes()
-            .iter()
-            .all(u8::is_ascii_digit);
-        numbered
-            && fs::metadata(entry.path()).is_ok_and(|info| info.uid() == uid)
-            && fs::read(entry.path().join("comm"))
-                .is_ok_and(|comm| LOCKERS.contains(&comm.trim_ascii_end()))
-    })
+            .to_str()
+            .and_then(|name| name.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        if !fs::metadata(entry.path()).is_ok_and(|info| info.uid() == uid) {
+            continue;
+        }
+        let Ok(comm) = fs::read(entry.path().join("comm")) else {
+            continue;
+        };
+        let comm = comm.trim_ascii_end();
+        seen.locked |= LOCKERS.contains(&comm);
+        if comm == SWAYBG {
+            seen.backgrounds.insert(pid);
+        }
+    }
+    seen
 }
 
 pub fn follow(sway: &Sway, heard: impl Fn() + 'static) -> Fallible<()> {
