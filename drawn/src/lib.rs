@@ -1,3 +1,4 @@
+mod bauhaus;
 mod colours;
 mod contours;
 mod cubes;
@@ -19,7 +20,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, render};
 
-pub const STYLES: [&str; 8] = [
+pub const STYLES: [&str; 9] = [
     "contours",
     "cubes",
     "tiles",
@@ -28,6 +29,7 @@ pub const STYLES: [&str; 8] = [
     "triangles",
     "truchet",
     "dither",
+    "bauhaus",
 ];
 
 pub const LARGEST: usize = 8192;
@@ -43,6 +45,7 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "triangles" => Box::new(triangles::paint(colours, n, at)),
         "truchet" => Box::new(truchet::paint(colours, n, at)),
         "dither" => Box::new(dither::paint(colours, n, at)),
+        "bauhaus" => Box::new(bauhaus::paint(colours, n, at)),
         _ => Box::new(contours::paint(colours, n, at)),
     }
 }
