@@ -366,13 +366,26 @@ pub fn settings(name: &str) -> Vec<String> {
                 continue;
             }
         };
-        let Some(changed) = chosen(&text, &label) else {
+        let (bom, body) = text
+            .strip_prefix('\u{feff}')
+            .map_or(("", text.as_str()), |body| ("\u{feff}", body));
+        if !body.trim().is_empty() && jsonc::members(body).is_none() {
+            let only = jsonc::skip(body.as_bytes(), 0) == body.len();
+            let why = if only {
+                "holds only comments"
+            } else {
+                "isn't JSON of an object"
+            };
+            problems.push(t("%s %s, so it's left as it is", &[&path.display(), &why]));
+            continue;
+        }
+        let Some(changed) = chosen(body, &label) else {
             continue;
         };
         let written = path
             .parent()
             .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| atomic::write(&path, changed.as_bytes()));
+            .and_then(|()| atomic::write(&path, format!("{bom}{changed}").as_bytes()));
         if let Err(error) = written {
             problems.push(t("%s can't be written: %s", &[&path.display(), &error]));
         }
