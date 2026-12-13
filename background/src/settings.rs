@@ -29,6 +29,7 @@ pub struct Settings {
     pub fit: &'static str,
     pub battery: Battery,
     pub renderer: Renderer,
+    pub keep: bool,
 }
 
 impl Settings {
@@ -64,6 +65,7 @@ impl Settings {
             fit,
             battery,
             renderer,
+            keep: conf.word("switch", &["theme", "keep"]).as_deref() == Some("keep"),
         }
     }
 }

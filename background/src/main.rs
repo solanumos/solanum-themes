@@ -43,11 +43,12 @@ Sets the wallpaper. Pictures come from the current theme, from yours for that
 theme in ~/.config/solanum/backgrounds/THEME, and from yours for every theme
 in ~/.config/solanum/backgrounds itself; pictures= in
 ~/.config/solanum/wallpaper/wallpaper.conf takes the theme's, yours or both.
-FILE shows that picture, and next the next one along, or one at random with
-order=shuffle. change=MINUTES moves on to the next one by itself. show sets it
-all again, fitted as fit= says: fill, fit, stretch, centre or tile. --list
-names the pictures next goes through, --yours names yours and --current names
-what is shown.
+A theme switch shows the new theme's pictures in place of yours for the old
+one, unless switch=keep keeps yours. FILE shows that picture, and next the
+next one along, or one at random with order=shuffle. change=MINUTES moves on
+to the next one by itself. show sets it all again, fitted as fit= says: fill,
+fit, stretch, centre or tile. --list names the pictures next goes through,
+--yours names yours and --current names what is shown.
 
 draw draws one in the theme's colours, in STYLE or in one picked at random:
 contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus or
@@ -506,9 +507,11 @@ fn into(folder: &str, name: &str) -> ExitCode {
         return misused("");
     }
     let theme = Theme::load(&folder.join("common/theme.toml")).unwrap_or_default();
+    let keep = Settings::load().keep;
     let mut problems = Vec::new();
     if let Some(Shown::Picture(file)) = Shown::read() {
-        if pictures::theme_of(&file).is_some_and(|other| other != name) {
+        let elsewhere = pictures::theme_of(&file).is_some_and(|other| other != name);
+        if elsewhere && !(keep && pictures::own(&file)) {
             if let Err(error) = Shown::forget() {
                 problems.push(t("the wallpaper can't follow the theme: %s", &[&error]));
             }
@@ -517,10 +520,19 @@ fn into(folder: &str, name: &str) -> ExitCode {
     let picks = shown::picks();
     let kept: Vec<Pick> = picks
         .iter()
-        .filter(|pick| pick.theme.is_empty() || pick.theme == name)
-        .cloned()
+        .filter(|pick| {
+            pick.theme.is_empty() || pick.theme == name || (keep && pictures::own(&pick.file))
+        })
+        .map(|pick| Pick {
+            theme: if pick.theme.is_empty() {
+                String::new()
+            } else {
+                name.to_string()
+            },
+            ..pick.clone()
+        })
         .collect();
-    if kept.len() != picks.len() {
+    if kept != picks {
         if let Err(error) = shown::keep_picks(&kept) {
             problems.push(t(
                 "the screens' pictures can't follow the theme: %s",

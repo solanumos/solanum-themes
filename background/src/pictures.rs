@@ -57,6 +57,12 @@ pub fn yours(name: Option<&str>) -> PathBuf {
     }
 }
 
+pub fn own(file: &Path) -> bool {
+    let root = yours(None);
+    file.parent()
+        .is_some_and(|folder| folder == root || folder.parent() == Some(root.as_path()))
+}
+
 pub fn theirs(name: &str) -> Vec<PathBuf> {
     theme::folder_of(name)
         .map(|folder| images(&folder.join("backgrounds")))
