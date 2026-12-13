@@ -1,3 +1,4 @@
+pub mod pictures;
 pub mod settings;
 pub mod shown;
 pub mod theme;
