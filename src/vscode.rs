@@ -92,7 +92,10 @@ impl Made {
 
 fn label(name: &str) -> String {
     let pretty = store::pretty(name);
-    if pretty.starts_with(PREFIX) {
+    let unique = name
+        .strip_prefix("solanum-")
+        .is_some_and(|rest| store::folder(rest).is_none());
+    if unique {
         pretty
     } else {
         format!("{PREFIX}{pretty}")
