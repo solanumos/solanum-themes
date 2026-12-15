@@ -133,7 +133,7 @@ pub fn plain(path: &Path) -> bool {
             .as_os_str()
             .as_encoded_bytes()
             .iter()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"._/+,@=-".contains(byte))
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._/+@=-".contains(byte))
 }
 
 pub fn safe(path: &Path) -> Result<PathBuf, String> {
