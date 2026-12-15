@@ -1,0 +1,10 @@
+Package: solanum-themes-extra
+Architecture: all
+Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
+Depends: solanum-themes
+Section: x11
+Priority: optional
+Homepage: https://github.com/solanumos/solanum-themes
+Description: 26 more themes for Solanum
+ Catppuccin, Everforest, Gruvbox, Kanagawa, Nord, Rose Pine, Tokyo Night
+ and the rest, each with its pictures, for solanum-theme.

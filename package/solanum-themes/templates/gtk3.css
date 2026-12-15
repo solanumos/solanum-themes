@@ -1,0 +1,97 @@
+@define-color theme_fg_color {{ fg }};
+@define-color theme_text_color {{ fg }};
+@define-color theme_bg_color {{ bg }};
+@define-color theme_base_color {{ bg }};
+@define-color theme_selected_bg_color {{ accent }};
+@define-color theme_selected_fg_color {{ bg }};
+@define-color theme_unfocused_fg_color {{ fg }};
+@define-color theme_unfocused_text_color {{ fg }};
+@define-color theme_unfocused_bg_color {{ bg }};
+@define-color theme_unfocused_base_color {{ bg }};
+@define-color theme_unfocused_selected_bg_color {{ accent }};
+@define-color theme_unfocused_selected_fg_color {{ bg }};
+@define-color insensitive_fg_color {{ fg-2 }};
+@define-color insensitive_bg_color {{ raise }};
+@define-color insensitive_base_color {{ raise }};
+@define-color borders {{ line }};
+@define-color unfocused_borders {{ line }};
+@define-color warning_color {{ color3 }};
+@define-color error_color {{ color1 }};
+@define-color success_color {{ color2 }};
+
+window.background, .background {
+  background-color: {{ bg }};
+  color: {{ fg }};
+}
+
+.view, iconview, textview text, treeview.view {
+  background-color: {{ bg }};
+  color: {{ fg }};
+}
+
+headerbar, .titlebar {
+  background-color: {{ raise }};
+  background-image: none;
+  border-color: {{ line }};
+  box-shadow: none;
+  color: {{ fg }};
+}
+
+headerbar:backdrop, .titlebar:backdrop {
+  background-color: {{ bg }};
+}
+
+button {
+  background-color: {{ raise }};
+  background-image: none;
+  border-color: {{ line }};
+  box-shadow: none;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+  color: {{ fg }};
+}
+
+button:hover {
+  background-color: {{ dim }};
+}
+
+button:active, button:checked {
+  background-color: {{ fg }};
+  color: {{ bg }};
+}
+
+button:disabled, label:disabled {
+  color: {{ fg-2 }};
+}
+
+entry {
+  background-color: {{ bg }};
+  background-image: none;
+  border-color: {{ line }};
+  box-shadow: none;
+  color: {{ fg }};
+}
+
+entry:focus {
+  border-color: {{ accent }};
+}
+
+selection, .view:selected, row:selected, menuitem:hover, modelbutton:hover {
+  background-color: {{ accent }};
+  color: {{ bg }};
+}
+
+menu, .menu, .context-menu, popover.background, tooltip.background {
+  background-color: {{ raise }};
+  border-color: {{ line }};
+  color: {{ fg }};
+}
+
+scrollbar slider, separator {
+  background-color: {{ line }};
+}
+
+notebook header {
+  background-color: {{ raise }};
+  border-color: {{ line }};
+}

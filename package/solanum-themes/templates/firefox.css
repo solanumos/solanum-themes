@@ -1,0 +1,60 @@
+:root {
+  color-scheme: {{ mode }} !important;
+  --lwt-accent-color: {{ raise }} !important;
+  --lwt-accent-color-inactive: {{ raise }} !important;
+  --lwt-text-color: {{ fg }} !important;
+  --toolbox-bgcolor: {{ raise }} !important;
+  --toolbox-bgcolor-inactive: {{ raise }} !important;
+  --toolbox-textcolor: {{ fg }} !important;
+  --toolbox-textcolor-inactive: {{ fg-2 }} !important;
+  --toolbar-bgcolor: {{ bg }} !important;
+  --toolbar-color: {{ fg }} !important;
+  --tab-selected-bgcolor: {{ bg }} !important;
+  --tab-selected-textcolor: {{ fg }} !important;
+  --tab-hover-background-color: {{ dim }} !important;
+  --tab-loading-fill: {{ accent }} !important;
+  --tab-attention-icon-color: {{ accent }} !important;
+  --toolbar-field-background-color: {{ raise }} !important;
+  --toolbar-field-color: {{ fg }} !important;
+  --toolbar-field-border-color: {{ line }} !important;
+  --toolbar-field-focus-background-color: {{ bg }} !important;
+  --toolbar-field-focus-color: {{ fg }} !important;
+  --toolbar-field-focus-border-color: {{ accent }} !important;
+  --urlbarView-highlight-background: {{ accent }} !important;
+  --urlbarView-highlight-color: {{ bg }} !important;
+  --urlbarView-separator-color: {{ line }} !important;
+  --arrowpanel-background: {{ raise }} !important;
+  --arrowpanel-color: {{ fg }} !important;
+  --arrowpanel-border-color: {{ line }} !important;
+  --panel-separator-color: {{ line }} !important;
+  --sidebar-background-color: {{ raise }} !important;
+  --sidebar-text-color: {{ fg }} !important;
+  --sidebar-border-color: {{ line }} !important;
+  --focus-outline-color: {{ accent }} !important;
+  --toolbarbutton-icon-fill: {{ fg }} !important;
+  --toolbarbutton-icon-fill-attention: {{ accent }} !important;
+  --toolbarbutton-hover-background: {{ dim }} !important;
+  --toolbarbutton-active-background: {{ line }} !important;
+  --chrome-content-separator-color: {{ line }} !important;
+  --button-primary-bgcolor: {{ accent }} !important;
+  --button-primary-color: {{ bg }} !important;
+  --color-accent-primary: {{ accent }} !important;
+}
+
+#navigator-toolbox {
+  background-color: {{ raise }} !important;
+  color: {{ fg }} !important;
+}
+
+menupopup,
+panel {
+  --panel-background: {{ raise }} !important;
+  --panel-color: {{ fg }} !important;
+  --panel-border-color: {{ line }} !important;
+}
+
+menupopup menu[_moz-menuactive],
+menupopup menuitem[_moz-menuactive] {
+  background-color: {{ accent }} !important;
+  color: {{ bg }} !important;
+}

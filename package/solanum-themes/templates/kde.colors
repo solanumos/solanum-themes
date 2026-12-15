@@ -1,0 +1,123 @@
+[Colors:Button]
+BackgroundAlternate={{ dim_rgb }}
+BackgroundNormal={{ raise_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundInactive={{ fg-2_rgb }}
+ForegroundLink={{ color4_rgb }}
+ForegroundNegative={{ color1_rgb }}
+ForegroundNeutral={{ color3_rgb }}
+ForegroundNormal={{ fg_rgb }}
+ForegroundPositive={{ color2_rgb }}
+ForegroundVisited={{ color5_rgb }}
+
+[Colors:Complementary]
+BackgroundAlternate={{ raise_rgb }}
+BackgroundNormal={{ bg_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundInactive={{ fg-2_rgb }}
+ForegroundLink={{ color4_rgb }}
+ForegroundNegative={{ color1_rgb }}
+ForegroundNeutral={{ color3_rgb }}
+ForegroundNormal={{ fg_rgb }}
+ForegroundPositive={{ color2_rgb }}
+ForegroundVisited={{ color5_rgb }}
+
+[Colors:Header]
+BackgroundAlternate={{ dim_rgb }}
+BackgroundNormal={{ raise_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundInactive={{ fg-2_rgb }}
+ForegroundLink={{ color4_rgb }}
+ForegroundNegative={{ color1_rgb }}
+ForegroundNeutral={{ color3_rgb }}
+ForegroundNormal={{ fg_rgb }}
+ForegroundPositive={{ color2_rgb }}
+ForegroundVisited={{ color5_rgb }}
+
+[Colors:Header][Inactive]
+BackgroundAlternate={{ raise_rgb }}
+BackgroundNormal={{ bg_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundInactive={{ fg-2_rgb }}
+ForegroundLink={{ color4_rgb }}
+ForegroundNegative={{ color1_rgb }}
+ForegroundNeutral={{ color3_rgb }}
+ForegroundNormal={{ fg-2_rgb }}
+ForegroundPositive={{ color2_rgb }}
+ForegroundVisited={{ color5_rgb }}
+
+[Colors:Selection]
+BackgroundAlternate={{ accent_rgb }}
+BackgroundNormal={{ accent_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+ForegroundActive={{ bg_rgb }}
+ForegroundInactive={{ bg_rgb }}
+ForegroundLink={{ bg_rgb }}
+ForegroundNegative={{ bg_rgb }}
+ForegroundNeutral={{ bg_rgb }}
+ForegroundNormal={{ bg_rgb }}
+ForegroundPositive={{ bg_rgb }}
+ForegroundVisited={{ bg_rgb }}
+
+[Colors:Tooltip]
+BackgroundAlternate={{ dim_rgb }}
+BackgroundNormal={{ raise_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundInactive={{ fg-2_rgb }}
+ForegroundLink={{ color4_rgb }}
+ForegroundNegative={{ color1_rgb }}
+ForegroundNeutral={{ color3_rgb }}
+ForegroundNormal={{ fg_rgb }}
+ForegroundPositive={{ color2_rgb }}
+ForegroundVisited={{ color5_rgb }}
+
+[Colors:View]
+BackgroundAlternate={{ raise_rgb }}
+BackgroundNormal={{ bg_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundInactive={{ fg-2_rgb }}
+ForegroundLink={{ color4_rgb }}
+ForegroundNegative={{ color1_rgb }}
+ForegroundNeutral={{ color3_rgb }}
+ForegroundNormal={{ fg_rgb }}
+ForegroundPositive={{ color2_rgb }}
+ForegroundVisited={{ color5_rgb }}
+
+[Colors:Window]
+BackgroundAlternate={{ raise_rgb }}
+BackgroundNormal={{ bg_rgb }}
+DecorationFocus={{ accent_rgb }}
+DecorationHover={{ accent_rgb }}
+ForegroundActive={{ accent_rgb }}
+ForegroundInactive={{ fg-2_rgb }}
+ForegroundLink={{ color4_rgb }}
+ForegroundNegative={{ color1_rgb }}
+ForegroundNeutral={{ color3_rgb }}
+ForegroundNormal={{ fg_rgb }}
+ForegroundPositive={{ color2_rgb }}
+ForegroundVisited={{ color5_rgb }}
+
+[General]
+ColorScheme=Solanum
+Name=Solanum
+
+[WM]
+activeBackground={{ raise_rgb }}
+activeBlend={{ raise_rgb }}
+activeForeground={{ fg_rgb }}
+inactiveBackground={{ bg_rgb }}
+inactiveBlend={{ bg_rgb }}
+inactiveForeground={{ fg-2_rgb }}
