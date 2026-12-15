@@ -13,7 +13,7 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::{apps, reload, slow, store, toolkits};
+use crate::{apps, reload, slow, store, systemd, toolkits};
 
 const MOST: u64 = 1 << 20;
 const DEFAULT: &str = "solanum-dark";
@@ -359,6 +359,7 @@ pub fn follow() -> Result<Vec<String>, String> {
             problems.extend(toolkits::all(&theme));
         }
     }
+    systemd::ready();
     problems.extend(slow::now());
     Ok(problems)
 }

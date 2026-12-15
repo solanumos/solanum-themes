@@ -11,6 +11,7 @@ mod reload;
 mod slow;
 mod store;
 mod switch;
+mod systemd;
 mod toolkits;
 mod vscode;
 mod zed;
