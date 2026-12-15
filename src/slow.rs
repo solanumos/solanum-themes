@@ -1,11 +1,12 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use solanum_common::config::Conf;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, run};
 
-use crate::{apps, chromium, firefox, switch, zed};
+use crate::{apps, chromium, firefox, switch, vscode, zed};
 
 fn mark() -> PathBuf {
     switch::state().join(".following")
@@ -15,10 +16,23 @@ pub fn marked() -> bool {
     mark().exists()
 }
 
+pub fn editors() -> bool {
+    static EDITORS: OnceLock<bool> = OnceLock::new();
+    *EDITORS.get_or_init(|| {
+        Conf::load("themes", "follow.conf")
+            .yes("editors")
+            .unwrap_or(true)
+    })
+}
+
 pub fn now() -> Vec<String> {
     let settings = Conf::load("themes", "follow.conf");
     let browsers = settings.yes("browsers").unwrap_or(true);
-    let mut problems = zed::follow();
+    let mut problems = Vec::new();
+    if editors() {
+        problems.extend(zed::follow());
+        problems.extend(vscode::settings(&switch::current()));
+    }
     problems.extend(firefox::follow(browsers));
     if browsers {
         problems.extend(chromium::follow());

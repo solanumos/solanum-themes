@@ -1,11 +1,13 @@
 use std::fs;
+use std::io;
 use std::os::unix::fs::PermissionsExt;
 
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
 use crate::apps::installed;
-use crate::toolkits::{config, relinked, yours};
+use crate::jsonc::{skip, string};
+use crate::toolkits::{config, filled, ours, yours};
 
 const SETTING: &str = "\n  \"theme\": \"Solanum\"";
 
@@ -14,38 +16,6 @@ fn present() -> bool {
     installed("zed")
         || installed("zeditor")
         || fs::metadata(own).is_ok_and(|info| info.permissions().mode() & 0o111 != 0)
-}
-
-fn skip(bytes: &[u8], mut at: usize) -> usize {
-    loop {
-        while bytes.get(at).is_some_and(u8::is_ascii_whitespace) {
-            at += 1;
-        }
-        let rest = &bytes[at.min(bytes.len())..];
-        if rest.starts_with(b"//") {
-            at += rest
-                .iter()
-                .position(|&byte| byte == b'\n')
-                .unwrap_or(rest.len());
-        } else if rest.starts_with(b"/*") {
-            let end = rest[2..].windows(2).position(|pair| pair == b"*/");
-            at += end.map_or(rest.len(), |end| end + 4);
-        } else {
-            return at;
-        }
-    }
-}
-
-fn string(bytes: &[u8], mut at: usize) -> usize {
-    at += 1;
-    while let Some(&byte) = bytes.get(at) {
-        match byte {
-            b'\\' => at += 2,
-            b'"' => return at + 1,
-            _ => at += 1,
-        }
-    }
-    bytes.len()
 }
 
 fn unset(text: &str) -> Option<usize> {
@@ -110,15 +80,52 @@ fn settings() -> Option<String> {
         .map(|error| t("%s can't be written: %s", &[&path.display(), &error]))
 }
 
+fn sum(data: &[u8]) -> String {
+    let hash = data.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}\n")
+}
+
+fn theme() -> Option<String> {
+    let data = match atomic::read(&filled("zed.json"), 1 << 20) {
+        Ok(data) => data,
+        Err(error) => return Some(t("Zed's theme can't be read: %s", &[&error])),
+    };
+    let folder = config().join("zed/themes");
+    let path = folder.join("solanum.json");
+    let mark = paths::state().join("editors/zed.sum");
+    let link = fs::symlink_metadata(&path).is_ok_and(|info| info.is_symlink());
+    let now = atomic::read(&path, 1 << 20);
+    if !link && now.as_ref().is_ok_and(|now| *now == data) {
+        return None;
+    }
+    let last = atomic::read_text(&mark, 64).ok();
+    let free = ours(&path)
+        || match &now {
+            Ok(now) => last == Some(sum(now)),
+            Err(error) => error.kind() == io::ErrorKind::NotFound && !link,
+        };
+    if !free {
+        return None;
+    }
+    let written = fs::create_dir_all(&folder).and_then(|()| atomic::install(&path, &data, 0o644));
+    if let Err(error) = written {
+        return Some(t("%s can't be written: %s", &[&path.display(), &error]));
+    }
+    mark.parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| atomic::write(&mark, sum(&data).as_bytes()))
+        .err()
+        .map(|error| t("%s can't be written: %s", &[&mark.display(), &error]))
+}
+
 pub fn follow() -> Vec<String> {
     if !present() {
         return Vec::new();
     }
     let mut problems = Vec::new();
-    problems.extend(relinked(
-        "zed.json",
-        &config().join("zed/themes/solanum.json"),
-    ));
+    problems.extend(theme());
     problems.extend(settings());
     problems
 }
