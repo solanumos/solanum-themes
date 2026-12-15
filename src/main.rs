@@ -183,6 +183,7 @@ fn current() -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    systemd::take();
     log::start("solanum-theme");
     let args: Vec<String> = std::env::args_os()
         .skip(1)
