@@ -1,0 +1,17 @@
+[package]
+name = "solanum-wallpaper"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[[bin]]
+name = "solanum-wallpaper"
+path = "src/main.rs"
+
+[dependencies]
+gstreamer = "0.23.5"
+libc = "0.2.169"
+solanum-background = { path = "../background" }
+solanum-common = { path = "../../solanum-common", features = ["gtk"] }
+solanum-drawn = { path = "../drawn" }

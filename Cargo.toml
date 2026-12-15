@@ -5,6 +5,10 @@ edition = "2024"
 rust-version = "1.85"
 publish = false
 
+[workspace]
+members = ["drawn", "background", "wallpaper"]
+default-members = [".", "background", "wallpaper"]
+
 [[bin]]
 name = "solanum-theme"
 path = "src/main.rs"
