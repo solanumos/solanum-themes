@@ -75,6 +75,12 @@ pub fn paint(on: bool) -> Result<(), String> {
     Err(why(ending.code, said))
 }
 
+pub fn remember(on: bool) -> Result<(), String> {
+    conf()
+        .set(KEY, if on { "yes" } else { "no" })
+        .map_err(|error| t("follow.conf can't be written: %s", &[&error]))
+}
+
 pub fn set(on: bool) -> Result<(), String> {
     if here() {
         paint(on)?;
@@ -82,9 +88,7 @@ pub fn set(on: bool) -> Result<(), String> {
         let text = "The login screen isn't Solanum's, so it can't follow the theme";
         return Err(t(text, &[]));
     }
-    conf()
-        .set(KEY, if on { "yes" } else { "no" })
-        .map_err(|error| t("follow.conf can't be written: %s", &[&error]))
+    remember(on)
 }
 
 fn by_itself() -> bool {
