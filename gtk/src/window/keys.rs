@@ -149,7 +149,7 @@ impl Window {
     }
 
     fn letter(self: &Rc<Self>, key: Key) -> bool {
-        match key {
+        match key.to_lower() {
             Key::a => self.act(Desk::apply),
             Key::s => self.act(Desk::save),
             Key::c => self.act(Desk::copy),
