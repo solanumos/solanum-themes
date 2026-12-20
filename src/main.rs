@@ -1,9 +1,10 @@
 use std::io::{IsTerminal, Write};
+use std::path::Path;
 use std::process::ExitCode;
 
 use solanum_common::log;
 use solanum_common::words::t;
-use themes_core::{own, palette, store, switch, systemd};
+use themes_core::{own, pack, palette, store, switch, systemd};
 
 const USAGE: &str = "Usage: solanum-theme set THEME
        solanum-theme list
@@ -12,6 +13,8 @@ const USAGE: &str = "Usage: solanum-theme set THEME
        solanum-theme copy THEME NAME [KEY=#RRGGBB...]
        solanum-theme change NAME KEY=#RRGGBB...
        solanum-theme remove NAME
+       solanum-theme export THEME FILE
+       solanum-theme import FILE [NAME]
        solanum-theme palette THEME [KEY=#RRGGBB...]
        solanum-theme palette BACKGROUND FOREGROUND ACCENT
        solanum-theme follow
@@ -35,7 +38,10 @@ through LazyVim, or with colorscheme solanum in a config of your own. VS Code
 and VSCodium follow through one extension, Solanum themes, unless you picked a
 theme of your own in them; uninstall the extension and it isn't put back.
 
-remove moves a theme of yours to the Trash, unless it's in use.";
+remove moves a theme of yours to the Trash, unless it's in use. export puts a
+theme's folder in one file, and import takes such a file in as one of yours,
+once it's checked: it holds a theme.toml with good values, pictures and
+nothing that leads out of its folder.";
 
 fn show(text: &str) -> ExitCode {
     let _ = std::io::stdout().write_all(text.as_bytes());
@@ -98,6 +104,21 @@ fn change(word: &str, words: &[&str]) -> ExitCode {
     if again { set(word) } else { code }
 }
 
+fn export(word: &str, file: &str) -> ExitCode {
+    let label = store::pretty(&store::slug(word));
+    let to = pack::export(word, Path::new(file), false);
+    made(to.map(|to| t("Wrote %s to %s", &[&label, &to.display()])))
+}
+
+fn import(file: &str, word: Option<&str>) -> ExitCode {
+    let taken = pack::import(Path::new(file), word);
+    let left = taken.as_ref().map(|taken| taken.left.as_slice());
+    for file in left.unwrap_or_default() {
+        eprintln!("{}", t("Left out %s, which a theme can't bring", &[file]));
+    }
+    made(taken.map(|taken| own::made(&taken.name)))
+}
+
 fn waits(text: &str) {
     eprintln!("{text}");
 }
@@ -154,6 +175,8 @@ fn main() -> ExitCode {
         ["copy", from, name, rest @ ..] => made(own::copy(from, name, rest)),
         ["change", name, rest @ ..] if !rest.is_empty() => change(name, rest),
         ["remove", name] => made(own::remove(name)),
+        ["export", name, file] => export(name, file),
+        ["import", file, rest @ ..] if rest.len() <= 1 => import(file, rest.first().copied()),
         ["-h" | "--help"] => show(USAGE),
         _ => {
             eprint!("{USAGE}");

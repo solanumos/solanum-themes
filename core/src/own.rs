@@ -48,7 +48,7 @@ pub fn save(name: &str, text: &str) -> Result<PathBuf, String> {
     Ok(folder)
 }
 
-fn made(name: &str) -> String {
+pub fn made(name: &str) -> String {
     let folder = paths::yours("themes").join(name);
     t("Made %s in %s", &[&store::pretty(name), &folder.display()])
 }

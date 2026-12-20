@@ -10,6 +10,7 @@ mod jsonc;
 mod kde;
 mod legacy;
 pub mod own;
+pub mod pack;
 pub mod palette;
 mod pointer;
 mod reload;
