@@ -1,5 +1,6 @@
 mod apps;
 mod chromium;
+pub mod fields;
 mod firefox;
 mod ini;
 mod jsonc;
