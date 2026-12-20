@@ -17,6 +17,7 @@ const PICTURE: u64 = 64 << 20;
 const TEXT: u64 = 16 << 10;
 const MANY: usize = 100;
 const LONGEST: usize = 128;
+const SHOWN: usize = 80;
 const THEME: &str = "theme.toml";
 const EXTRAS: [&str; 2] = ["btop.theme", "chromium.theme"];
 const PREVIEW: &str = "preview.jpg";
@@ -138,11 +139,14 @@ pub fn export(word: &str, to: &Path, over: bool) -> Result<PathBuf, String> {
     Ok(to)
 }
 
+fn shown(path: &str) -> String {
+    let short: String = path.chars().take(SHOWN).collect();
+    let more = if short.len() < path.len() { "…" } else { "" };
+    format!("{}{more}", short.escape_debug())
+}
+
 fn odd(path: &str) -> String {
-    t(
-        "it holds %s, which can't be in a theme",
-        &[&path.escape_debug()],
-    )
+    t("it holds %s, which can't be in a theme", &[&shown(path)])
 }
 
 fn parts(path: &str) -> Result<Vec<&str>, String> {
@@ -160,12 +164,65 @@ fn parts(path: &str) -> Result<Vec<&str>, String> {
     }
 }
 
-fn path(entry: &Entry<impl Read>) -> Result<String, String> {
-    let path = String::from_utf8(entry.path_bytes().into_owned())
-        .map_err(|error| odd(&String::from_utf8_lossy(error.as_bytes())))?;
+fn path(entry: &Entry<impl Read>, long: Option<Vec<u8>>) -> Result<String, String> {
+    let name = long.unwrap_or_else(|| entry.path_bytes().into_owned());
+    let path =
+        String::from_utf8(name).map_err(|error| odd(&String::from_utf8_lossy(error.as_bytes())))?;
     let trimmed = path.strip_suffix('/');
     let trimmed = trimmed.filter(|_| entry.header().entry_type().is_dir());
     Ok(trimmed.map(str::to_string).unwrap_or(path))
+}
+
+fn aside(entry: &Entry<impl Read>) -> bool {
+    let kind = entry.header().entry_type();
+    kind.is_gnu_longname() || kind.is_pax_local_extensions() || kind.is_pax_global_extensions()
+}
+
+fn long(entry: &mut Entry<impl Read>) -> Result<Option<Vec<u8>>, String> {
+    if entry.size() > TEXT {
+        return Err(t("it holds a name that's too long", &[]));
+    }
+    let kind = entry.header().entry_type();
+    if kind.is_pax_global_extensions() {
+        return Ok(None);
+    }
+    if kind.is_gnu_longname() {
+        let mut name = Vec::new();
+        entry.read_to_end(&mut name).map_err(strange)?;
+        if name.last() == Some(&0) {
+            name.pop();
+        }
+        return Ok(Some(name));
+    }
+    let records = entry.pax_extensions().map_err(strange)?;
+    let records = records.into_iter().flatten().flatten();
+    let path = records
+        .filter(|record| record.key_bytes() == b"path")
+        .last();
+    Ok(path.map(|record| record.value_bytes().to_vec()))
+}
+
+fn walk<R: Read>(
+    archive: &mut Archive<R>,
+    mut each: impl FnMut(&mut Entry<R>, &str) -> Result<bool, String>,
+) -> Result<(), String> {
+    let (mut name, mut seen) = (None, 0);
+    for entry in archive.entries().map_err(strange)?.raw(true) {
+        let mut entry = entry.map_err(strange)?;
+        if aside(&entry) {
+            name = long(&mut entry)?.or(name);
+            continue;
+        }
+        seen += 1;
+        if seen > MANY {
+            return Err(t("it holds more than %d files", &[&MANY]));
+        }
+        let path = path(&entry, name.take())?;
+        if !each(&mut entry, &path)? {
+            break;
+        }
+    }
+    Ok(())
 }
 
 struct Taking {
@@ -217,19 +274,18 @@ impl Taking {
         }
     }
 
-    fn take(&mut self, entry: &mut Entry<impl Read>) -> Result<(), String> {
-        let path = path(entry)?;
+    fn take(&mut self, entry: &mut Entry<impl Read>, path: &str) -> Result<(), String> {
         let kind = entry.header().entry_type();
         if !kind.is_file() && !kind.is_dir() {
-            let path = path.escape_debug();
+            let path = shown(path);
             return Err(t("%s in it is a link or a device, not a file", &[&path]));
         }
-        let parts = parts(&path)?;
+        let parts = parts(path)?;
         if self.from.is_empty() {
             self.from = parts[0].to_string();
         }
         if parts[0] != self.from {
-            return Err(odd(&path));
+            return Err(odd(path));
         }
         match parts[1..] {
             _ if kind.is_dir() => Ok(()),
@@ -310,12 +366,9 @@ fn strange(_: io::Error) -> String {
 fn taken(from: &Path, word: Option<&str>) -> Result<Taken, String> {
     let mut archive = open(from)?;
     let mut taking = Taking::begin().map_err(failed)?;
-    for (at, entry) in archive.entries().map_err(strange)?.enumerate() {
-        if at >= MANY {
-            return Err(t("it holds more than %d files", &[&MANY]));
-        }
-        taking.take(&mut entry.map_err(strange)?)?;
-    }
+    walk(&mut archive, |entry, path| {
+        taking.take(entry, path).map(|()| true)
+    })?;
     taking.check()?;
     taking.finish(word)
 }
@@ -325,8 +378,11 @@ pub fn import(from: &Path, word: Option<&str>) -> Result<Taken, String> {
 }
 
 pub fn named(from: &Path) -> Option<String> {
+    let mut name = None;
     let mut archive = open(from).ok()?;
-    let entry = archive.entries().ok()?.next()?.ok()?;
-    let path = path(&entry).ok()?;
-    Some(store::slug(parts(&path).ok()?[0]))
+    let first = walk(&mut archive, |_, path| {
+        name = Some(store::slug(parts(path)?[0]));
+        Ok(false)
+    });
+    first.ok().and(name)
 }
