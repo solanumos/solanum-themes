@@ -209,7 +209,7 @@ impl Desk {
 
     pub fn import(&mut self) {
         if !self.busy() {
-            let text = t("A theme's file", &[]);
+            let text = t("The file to import", &[]);
             self.asked = Some(question(Asks::OpenFrom, &text, "", Then::Import));
         }
     }
