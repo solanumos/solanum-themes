@@ -1,0 +1,50 @@
+mod apps;
+mod chromium;
+mod firefox;
+mod ini;
+mod jsonc;
+mod kde;
+mod legacy;
+pub mod own;
+pub mod palette;
+mod reload;
+mod slow;
+pub mod store;
+pub mod switch;
+pub mod systemd;
+mod toolkits;
+mod vscode;
+mod zed;
+
+use solanum_common::words::t;
+
+type Say<'a> = &'a dyn Fn(&str);
+
+fn held(waits: Say) -> Result<std::fs::File, String> {
+    switch::lock(waits).map_err(|error| t("the theme lock can't be taken: %s", &[&error]))
+}
+
+pub fn set(word: &str, waits: Say) -> Result<Vec<String>, String> {
+    let name = store::slug(word);
+    let theme = store::load(&name)?;
+    let token =
+        switch::want().map_err(|error| t("the switch can't be asked for: %s", &[&error]))?;
+    let _held = held(waits)?;
+    if switch::overtaken(&token) {
+        return Ok(Vec::new());
+    }
+    let applied = switch::apply(&name, &theme);
+    switch::done(&token);
+    let mut problems = applied?;
+    problems.extend(slow::later());
+    Ok(problems)
+}
+
+pub fn follow(waits: Say, say: Say) -> Result<(), String> {
+    let problems = held(waits).and_then(|_held| switch::follow())?;
+    problems.iter().for_each(|problem| say(problem));
+    if slow::editors() {
+        vscode::refresh().iter().for_each(|problem| say(problem));
+    }
+    Ok(())
+}

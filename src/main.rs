@@ -1,26 +1,9 @@
-mod apps;
-mod chromium;
-mod firefox;
-mod ini;
-mod jsonc;
-mod kde;
-mod legacy;
-mod own;
-mod palette;
-mod reload;
-mod slow;
-mod store;
-mod switch;
-mod systemd;
-mod toolkits;
-mod vscode;
-mod zed;
-
 use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
 use solanum_common::log;
 use solanum_common::words::t;
+use themes_core::{own, palette, store, switch, systemd};
 
 const USAGE: &str = "Usage: solanum-theme set THEME
        solanum-theme list
@@ -112,8 +95,12 @@ fn change(word: &str, words: &[&str]) -> ExitCode {
     if again { set(word) } else { code }
 }
 
-fn finish(done: Result<Vec<String>, String>) -> ExitCode {
-    match done {
+fn waits(text: &str) {
+    eprintln!("{text}");
+}
+
+fn set(word: &str) -> ExitCode {
+    match themes_core::set(word, &waits) {
         Ok(problems) => {
             for problem in problems {
                 eprintln!("{problem}");
@@ -122,35 +109,6 @@ fn finish(done: Result<Vec<String>, String>) -> ExitCode {
         }
         Err(error) => failed(&error),
     }
-}
-
-fn held() -> Result<std::fs::File, ExitCode> {
-    switch::lock().map_err(|error| failed(&t("the theme lock can't be taken: %s", &[&error])))
-}
-
-fn set(word: &str) -> ExitCode {
-    let name = store::slug(word);
-    let theme = match store::load(&name) {
-        Ok(theme) => theme,
-        Err(error) => return failed(&error),
-    };
-    let token = match switch::want() {
-        Ok(token) => token,
-        Err(error) => return failed(&t("the switch can't be asked for: %s", &[&error])),
-    };
-    let _held = match held() {
-        Ok(file) => file,
-        Err(code) => return code,
-    };
-    if switch::overtaken(&token) {
-        return ExitCode::SUCCESS;
-    }
-    let applied = switch::apply(&name, &theme);
-    switch::done(&token);
-    finish(applied.map(|mut problems| {
-        problems.extend(slow::later());
-        problems
-    }))
 }
 
 fn follow() -> ExitCode {
@@ -162,15 +120,8 @@ fn follow() -> ExitCode {
             log::warn(text);
         }
     };
-    let held = switch::lock().map_err(|error| t("the theme lock can't be taken: %s", &[&error]));
-    match held.and_then(|_held| switch::follow()) {
-        Ok(problems) => {
-            problems.iter().for_each(|problem| say(problem));
-            if slow::editors() {
-                vscode::refresh().iter().for_each(|problem| say(problem));
-            }
-            ExitCode::SUCCESS
-        }
+    match themes_core::follow(&waits, &say) {
+        Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             say(&error);
             ExitCode::FAILURE
