@@ -1,0 +1,128 @@
+use std::rc::Rc;
+
+use solanum_common::look::gtk;
+use solanum_common::look::gtk::prelude::*;
+use solanum_common::words::t;
+use themes_core::desk::Desk;
+use themes_core::fields::{FIELDS, Field};
+
+use crate::label::caption;
+use crate::row::{Did, Row};
+
+const FAR: i32 = 10;
+
+pub struct Values {
+    pub root: gtk::ScrolledWindow,
+    list: gtk::ListBox,
+    rows: Vec<Rc<Row>>,
+}
+
+fn section(row: &gtk::ListBoxRow) -> Option<&'static Field> {
+    let at = usize::try_from(row.index()).ok()?;
+    FIELDS.get(at)
+}
+
+impl Values {
+    pub fn new(heard: impl Fn(&'static str, Did) + 'static) -> Values {
+        let list = gtk::ListBox::new();
+        list.add_css_class("rows");
+        list.add_css_class("values");
+        list.set_selection_mode(gtk::SelectionMode::None);
+        list.update_property(&[gtk::accessible::Property::Label(&t("Values", &[]))]);
+        let heard: Rc<dyn Fn(&'static str, Did)> = Rc::new(heard);
+        let rows: Vec<Rc<Row>> = FIELDS
+            .iter()
+            .map(|field| Row::new(field, heard.clone()))
+            .collect();
+        rows.iter().for_each(|row| list.append(&row.root));
+        list.set_header_func(|row, before| {
+            let mine = section(row).map_or("", |field| field.section);
+            let other = before.and_then(section).map_or("", |field| field.section);
+            let head = (mine != other).then(|| caption(&t(mine, &[]), "heading"));
+            row.set_header(head.as_ref());
+        });
+        let all = rows.clone();
+        list.connect_row_activated(move |_, row| {
+            let at = usize::try_from(row.index()).ok();
+            if let Some(row) = at.and_then(|at| all.get(at)) {
+                row.activate();
+            }
+        });
+        let root = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .hexpand(true)
+            .vexpand(true)
+            .child(&list)
+            .build();
+        Values { root, list, rows }
+    }
+
+    pub fn show(&self, desk: &Desk) {
+        let lines = desk.lines();
+        for row in &self.rows {
+            let line = lines.iter().find(|line| line.field == row.field);
+            if row.root.is_visible() != line.is_some() {
+                row.root.set_visible(line.is_some());
+            }
+            if let Some(line) = line {
+                row.show(line, desk.options(row.field.key));
+            }
+        }
+        self.root.set_visible(!lines.is_empty());
+    }
+
+    fn focus(&self) -> Option<gtk::Widget> {
+        self.list.root().and_then(|root| root.focus())
+    }
+
+    pub fn held(&self) -> Option<&Rc<Row>> {
+        let focus = self.focus()?;
+        let on = |row: &&Rc<Row>| focus == row.root || focus.is_ancestor(&row.root);
+        self.rows.iter().find(on)
+    }
+
+    pub fn typing(&self) -> Option<&Rc<Row>> {
+        self.held().filter(|row| row.typing())
+    }
+
+    fn visible(&self) -> Vec<&Rc<Row>> {
+        let rows = self.rows.iter().filter(|row| row.root.is_visible());
+        rows.collect()
+    }
+
+    pub fn step(&self, by: i32) {
+        let rows = self.visible();
+        let Some(last) = i32::try_from(rows.len()).ok().map(|count| count - 1) else {
+            return;
+        };
+        let held = self.held().map(|row| row.field.key);
+        let now = rows.iter().position(|row| Some(row.field.key) == held);
+        let now = now.and_then(|now| i32::try_from(now).ok()).unwrap_or(0);
+        let next = now.saturating_add(by).clamp(0, last.max(0));
+        if let Some(row) = rows.get(next as usize) {
+            self.reach(row);
+        }
+    }
+
+    fn reach(&self, row: &Row) {
+        row.root.grab_focus();
+        let first = self.visible().first().map(|first| first.field.key);
+        if first == Some(row.field.key) {
+            self.root.vadjustment().set_value(0.0);
+        }
+    }
+
+    pub fn far(&self, down: bool) {
+        self.step(if down { FAR } else { -FAR });
+    }
+
+    pub fn enter(&self, key: Option<&str>) -> bool {
+        let rows = self.visible();
+        let wanted = rows.iter().find(|row| Some(row.field.key) == key);
+        let row = wanted.or(rows.first()).copied();
+        if let Some(row) = row {
+            self.reach(row);
+        }
+        row.is_some()
+    }
+}

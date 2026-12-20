@@ -6,10 +6,27 @@ list.pages > row:selected label.word {
   color: inherit;
 }
 
+list.values > row {
+  padding: 8px 16px;
+}
+
+list.values > label.heading {
+  padding: 24px 16px 8px;
+}
+
+.swatch {
+  border: 1px solid var(--soft);
+}
+
 .preview {
   border: 1px solid var(--line);
 }
 
-box.content > .preview {
-  margin: 8px 32px 24px;
+box.content > box > .preview {
+  margin: 8px 32px 24px 16px;
+}
+
+list.values entry {
+  font-family: "{{ code }}", monospace;
+  font-size: {{ code-size }}px;
 }

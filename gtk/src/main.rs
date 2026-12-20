@@ -1,7 +1,10 @@
 mod front;
 mod label;
 mod preview;
+mod row;
 mod side;
+mod swatch;
+mod values;
 mod window;
 
 use std::cell::RefCell;

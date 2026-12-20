@@ -12,11 +12,13 @@ use crate::preview::Preview;
 
 const WIDE: i32 = 96;
 const HIGH: i32 = 64;
+const FAR: i32 = 6;
 const ACROSS: i32 = 296;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Moved {
     Picked(String),
+    Entered,
     Searched(String),
     Leave,
 }
@@ -168,6 +170,11 @@ impl Side {
             }
         });
         let side = Rc::downgrade(self);
+        self.list.connect_row_activated(move |_, _| {
+            let side = side.upgrade();
+            side.iter().for_each(|side| side.hear(Moved::Entered));
+        });
+        let side = Rc::downgrade(self);
         self.list.set_header_func(move |row, before| {
             let Some(side) = side.upgrade() else {
                 return;
@@ -279,5 +286,19 @@ impl Side {
         self.list.select_row(Some(&row));
         reveal(&row);
         row.grab_focus()
+    }
+
+    pub fn step(&self, by: i32) {
+        let last = self.items.borrow().len() as i32 - 1;
+        let now = self.list.selected_row().map_or(0, |row| row.index());
+        let next = now.saturating_add(by).clamp(0, last.max(0));
+        if let Some(row) = self.list.row_at_index(next) {
+            self.list.select_row(Some(&row));
+            row.grab_focus();
+        }
+    }
+
+    pub fn far(&self, down: bool) {
+        self.step(if down { FAR } else { -FAR });
     }
 }
