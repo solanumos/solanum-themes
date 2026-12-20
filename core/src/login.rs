@@ -3,13 +3,11 @@ use std::os::unix::process::parent_id;
 use std::path::Path;
 use std::time::Duration;
 
-use solanum_common::config::Conf;
+use solanum_common::config::{self, Conf};
 use solanum_common::events::Kind;
 use solanum_common::privilege::{self, DISMISSED, NOT_ALLOWED, Root};
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, run};
-
-use crate::switch;
 
 const THEME: &str = "/usr/share/sddm/themes/solanum/theme.conf";
 const KEY: &str = "login";
@@ -31,12 +29,13 @@ pub fn follows() -> bool {
 }
 
 fn pairs() -> Result<Vec<String>, String> {
-    let path = switch::link().join("lock/sddm.conf");
+    let path = config::find("lock", "sddm.conf")
+        .ok_or_else(|| t("The login screen's colours aren't in the theme", &[]))?;
     let text = atomic::read_text(&path, MOST)
         .map_err(|error| t("%s can't be read: %s", &[&path.display(), &error]))?;
-    let pairs = text.lines().map(str::trim);
-    Ok(pairs
-        .filter(|line| line.contains('='))
+    let lines = text.lines().map(str::trim);
+    Ok(lines
+        .filter(|line| line.contains('=') && !line.starts_with(['#', ';']))
         .map(str::to_string)
         .collect())
 }
