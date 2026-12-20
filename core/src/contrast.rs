@@ -87,7 +87,7 @@ fn faint(theme: &Theme, key: &'static str) -> Option<Fault> {
     let text = match (key, fix) {
         ("accent", Some(_)) => "%s on the %s; text on the row you're on needs %s",
         (_, Some(_)) => "%s on the %s; text needs %s",
-        (_, None) => "%s on the %s; text needs %s, which takes another background",
+        (_, None) => "%s on the %s; text needs %s, and no colour reaches that here",
     };
     Some(Fault {
         key,
