@@ -51,42 +51,26 @@ const fn terminal(key: &'static str, label: &'static str, help: &'static str) ->
 }
 
 pub const FIELDS: [Field; 34] = [
-    colour("bg", "Background", "Windows, the terminal and the desktop"),
-    colour(
-        "fg",
-        "Text",
-        "What you read, and the edge of the window you're in",
-    ),
-    colour(
-        "fg-2",
-        "Quiet text",
-        "Captions, hints and names that matter less",
-    ),
-    colour("raise", "Panels", "The bar, sidebars and notifications"),
-    colour(
-        "line",
-        "Lines",
-        "Rules between rows, and the edges of other windows",
-    ),
-    colour(
-        "dim",
-        "Shade",
-        "A button under the pointer, and what's switched off",
-    ),
+    colour("bg", "Background", "Behind windows and the terminal"),
+    colour("fg", "Text", "What you read, and your window's edge"),
+    colour("fg-2", "Quiet text", "Captions, hints, what matters less"),
+    colour("raise", "Panels", "The bar, sidebars, notifications"),
+    colour("line", "Lines", "Rules, and other windows' edges"),
+    colour("dim", "Shade", "What's pointed at, or switched off"),
     colour("accent", "Accent", "The row you're on, and links"),
     field(
         STYLE,
         Kind::Mode,
         "mode",
         "Light or dark",
-        "Which of their two looks apps wear",
+        "The look apps wear",
     ),
     field(
         STYLE,
         Kind::Contrast,
         "contrast",
         "High contrast",
-        "Text is checked at 7:1 instead of 4.5:1",
+        "Text needs 7:1 instead of 4.5:1",
     ),
     terminal("color0", "Black", "Often the same as the background"),
     terminal("color1", "Red", "Errors, and lines a change takes out"),
