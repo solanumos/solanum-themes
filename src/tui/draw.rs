@@ -166,9 +166,6 @@ impl Pen<'_> {
         for (row, item) in items.iter().enumerate().skip(top).take(room) {
             self.item((row - top) as u16 + 2, row == on, item);
         }
-        if items.is_empty() {
-            self.put(2, 2, &t("Nothing matches", &[]), dim());
-        }
     }
 
     fn foot(&mut self, said: &[String], hints: &[Hint]) -> u16 {
@@ -342,6 +339,12 @@ impl Face {
         trouble.map_or_else(Default::default, |text| (Some(Status::Warn), text))
     }
 
+    fn nothing(&self, items: &[Item]) -> Option<String> {
+        let query = &self.desk.query;
+        let nothing = !self.values && items.is_empty() && !query.is_empty();
+        nothing.then(|| t("No theme matches %s", &[query]))
+    }
+
     fn hints(&self, lines: &[Line]) -> Vec<Hint> {
         if self.typing.is_some() {
             return keys::typing();
@@ -380,12 +383,16 @@ impl Face {
         let room = room.max(1);
         self.top = scrolled(self.top, on, items.len(), room);
         let (top, theme) = (self.top, self.desk.theme());
+        let nothing = self.nothing(&items);
         self.terminal.draw(|frame| {
             let area = frame.area();
             let buffer = frame.buffer_mut();
             let mut pen = Pen { buffer, area };
             pen.head(&title, &aside);
             pen.items(&items, on, top, room);
+            if let Some(nothing) = &nothing {
+                pen.put(2, 2, nothing, dim());
+            }
             let foot = pen.foot(&said, &hints);
             pen.scene(theme, foot);
         })?;
