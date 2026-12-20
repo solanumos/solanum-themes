@@ -8,7 +8,7 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::{apps, ini, kde, switch};
+use crate::{apps, ini, installed, kde, switch};
 
 const INTERFACE: &str = "org.gnome.desktop.interface";
 
@@ -83,21 +83,7 @@ fn gsettings(args: &[&str]) -> Option<String> {
 }
 
 fn icons(theme: &Theme) -> Option<&str> {
-    let name = theme.value("icons")?;
-    let plain = !name.is_empty()
-        && !name.starts_with('.')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'+'));
-    let folders = [
-        data().join("icons"),
-        paths::home().join(".icons"),
-        PathBuf::from("/usr/share/icons"),
-    ];
-    let found = folders
-        .iter()
-        .any(|folder| folder.join(name).join("index.theme").is_file());
-    (plain && found).then_some(name)
+    theme.value("icons").filter(|name| installed::icons(name))
 }
 
 fn gtk(theme: &Theme) -> Vec<String> {

@@ -5,6 +5,7 @@ pub mod draft;
 pub mod fields;
 mod firefox;
 mod ini;
+pub mod installed;
 mod jsonc;
 mod kde;
 mod legacy;
