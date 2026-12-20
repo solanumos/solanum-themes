@@ -40,6 +40,7 @@ pub enum Shape {
 
 pub const LEAST: (i32, i32) = (34, 15);
 const ROOMY: (i32, i32) = (46, 16);
+const TERMINAL: i32 = 6;
 const SIDE: i32 = 9;
 const COLOURS: [&str; 16] = [
     "color0", "color1", "color2", "color3", "color4", "color5", "color6", "color7", "color8",
@@ -132,19 +133,19 @@ impl Scene {
             at = rect(at.x + SIDE + 1, at.y, at.wide - SIDE - 1, at.high);
         }
         self.text(at.row(0), Face::Title, "fg", "Look");
-        self.text(at.row(1), Face::Body, "fg-2", "Quiet text");
-        for (row, name) in [(3, "Theme"), (5, "Fonts"), (6, "Icons")] {
+        self.text(at.row(2), Face::Body, "fg-2", "Quiet text");
+        for (row, name) in [(4, "Theme"), (6, "Fonts"), (7, "Icons")] {
             self.0.push(Shape::Rule(at.row(row), "line"));
             self.text(at.row(row), Face::Body, "fg", name);
         }
-        self.0.push(Shape::Fill(at.row(4), "accent"));
-        self.text(at.row(4), Face::Body, "bg", "Wallpaper");
-        let off = rect(at.x + at.wide - 4, at.y + 6, 4, 1);
+        self.0.push(Shape::Fill(at.row(5), "accent"));
+        self.text(at.row(5), Face::Body, "bg", "Wallpaper");
+        let off = rect(at.x + at.wide - 4, at.y + 7, 4, 1);
         self.0.push(Shape::Fill(off, "dim"));
         let word = t("Off", &[]);
         self.words(off, Place::Middle, Face::Display, "fg-2", &word);
-        if at.high > 8 {
-            let button = rect(at.x, at.y + 8, at.wide.min(9), 1);
+        if at.high > 9 {
+            let button = rect(at.x, at.y + 9, at.wide.min(9), 1);
             self.0.push(Shape::Fill(button, "fg"));
             let word = t("Apply", &[]).to_uppercase();
             self.words(button, Place::Middle, Face::Display, "bg", &word);
@@ -154,13 +155,11 @@ impl Scene {
     fn page(&mut self, at: Rect) {
         let at = self.window(at, "line", "bg");
         let last = at.high - 1;
-        self.text(at.row(last - 2), Face::Body, "fg-2", "From a friend");
-        self.text(
-            at.row(last - 1),
-            Face::Body,
-            "fg",
-            "What you read looks like this",
-        );
+        let words = "What you read looks like this";
+        if at.high > 5 {
+            self.text(at.row(last - 2), Face::Body, "fg-2", "From a friend");
+        }
+        self.text(at.row(last - 1), Face::Body, "fg", words);
         self.text(at.row(last), Face::Body, "accent", "A link to follow");
     }
 
@@ -209,7 +208,7 @@ pub fn scene(wide: i32, high: i32) -> Vec<Shape> {
     let left = ((wide - 2 * gap - 1) / 2).min(wide - 2 * gap - 1 - 18);
     let right = wide - 2 * gap - 1 - left;
     let beside = gap + left + 1;
-    let upper = (tall - rows) / 2;
+    let upper = tall - rows - TERMINAL;
     scene.app(rect(gap, top, left, tall));
     scene.page(rect(beside, top, right, upper));
     scene.terminal(rect(beside, top + upper + rows, right, tall - rows - upper));
