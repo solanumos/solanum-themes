@@ -6,17 +6,20 @@ use ratatui::style::{Modifier, Style};
 use solanum_common::status::Status;
 use solanum_common::theme::{Colour, Theme};
 use solanum_common::words::t;
-use themes_core::desk::Desk;
+use themes_core::desk::{Desk, Line};
+use themes_core::draft::HIGH;
+use themes_core::fields::Kind;
 use themes_core::keys::{self, Hint};
 use themes_core::scene::LEAST;
 use themes_core::shelf::Entry;
 
 use super::ink::ink;
-use super::{Face, scene};
+use super::{Face, Typing, scene};
 
 const LEFT: u16 = 44;
 const WIDEST: u16 = 52;
 const TALLEST: u16 = 22;
+const LABEL: usize = 16;
 const NAME: usize = 20;
 const NOTICE: usize = 3;
 const STRIP: [&str; 10] = [
@@ -29,6 +32,11 @@ enum Item {
         name: String,
         strip: Vec<Colour>,
         word: String,
+    },
+    Value {
+        line: Box<Line>,
+        shown: String,
+        whole: bool,
     },
 }
 
@@ -117,12 +125,33 @@ impl Pen<'_> {
         self.put(start + STRIP.len() as u16 + 1, y, word, dim());
     }
 
+    fn value(&mut self, y: u16, on: bool, line: &Line, shown: &str, whole: bool) {
+        let colour = Colour::parse(&line.value).filter(|_| line.field.kind == Kind::Colour);
+        self.put(0, y, if on { ">" } else { " " }, plain());
+        if let Some(colour) = colour {
+            self.block(2, y, 2, colour);
+        }
+        let changed = if line.changed { "*" } else { "" };
+        let label = cut(&t(line.field.label, &[]), LABEL - changed.len());
+        let label = format!(" {:<LABEL$} ", format!("{label}{changed}"));
+        let mut x = self.put(4, y, &label, if on { turned() } else { plain() });
+        x = self.put(x + 1, y, shown, if whole { turned() } else { plain() });
+        if let Some(reading) = line.reading {
+            x = self.put(x.max(33), y, &format!("{:>6}", reading.shown()), plain());
+        }
+        if line.fault.is_some() {
+            let mark = Status::Warn.square();
+            self.put(x + 1, y, mark, bold());
+        }
+    }
+
     fn item(&mut self, y: u16, on: bool, item: &Item) {
         match item {
             Item::Head(text) => {
                 self.put(2, y, text, bold());
             }
             Item::Theme { name, strip, word } => self.theme(y, on, name, strip, word),
+            Item::Value { line, shown, whole } => self.value(y, on, line, shown, *whole),
         }
     }
 
@@ -216,6 +245,42 @@ fn themes(desk: &Desk) -> (Vec<Item>, usize) {
     (items, on)
 }
 
+fn shown(line: &Line) -> String {
+    let word = line.field.option(&line.value);
+    match line.field.kind {
+        Kind::Colour | Kind::Size => line.value.clone(),
+        Kind::Contrast if line.value == HIGH => format!("[x] {word}"),
+        Kind::Contrast => format!("[ ] {word}"),
+        _ => format!("‹ {word} ›"),
+    }
+}
+
+fn values(lines: Vec<Line>, at: usize, typing: Option<&Typing>) -> (Vec<Item>, usize) {
+    let mut items = Vec::new();
+    let (mut on, mut section) = (0, "");
+    for (index, line) in lines.into_iter().enumerate() {
+        if line.field.section != section {
+            section = line.field.section;
+            items.push(Item::Head(t(section, &[])));
+        }
+        let typing = typing.filter(|_| index == at);
+        if index == at {
+            on = items.len();
+        }
+        let shown = match typing {
+            Some(Typing { text, whole, .. }) if !whole => format!("{text}_"),
+            Some(typing) => typing.text.clone(),
+            None => shown(&line),
+        };
+        items.push(Item::Value {
+            line: Box::new(line),
+            shown,
+            whole: typing.is_some_and(|typing| typing.whole),
+        });
+    }
+    (items, on)
+}
+
 fn scrolled(top: usize, on: usize, count: usize, room: usize) -> usize {
     let first = on.saturating_sub(usize::from(on > 0));
     top.min(first)
@@ -238,9 +303,36 @@ impl Face {
         t(login, &[])
     }
 
-    fn below(&self) -> (Option<Status>, String) {
+    fn title(&self) -> (String, String) {
+        if !self.values {
+            return (t("Themes", &[]), self.aside());
+        }
+        if self.desk.making() {
+            let help = t("The rest is worked out from them", &[]);
+            return (t("A theme from three colours", &[]), help);
+        }
+        let Some(entry) = self.desk.on() else {
+            return Default::default();
+        };
+        let whose = match entry.yours {
+            true => t("Yours, in %s", &[&entry.place()]),
+            false => t("It came with Solanum, and changes go in your own copy", &[]),
+        };
+        (entry.label.clone(), whose)
+    }
+
+    fn below(&self, lines: &[Line]) -> (Option<Status>, String) {
         if let Some(notice) = &self.desk.notice {
             return (Some(notice.status), notice.text.clone());
+        }
+        if self.values {
+            let line = lines.get(self.at);
+            let fault = line.and_then(|line| line.fault.as_ref());
+            return match (fault, line) {
+                (Some(fault), _) => (Some(Status::Warn), fault.text.clone()),
+                (_, Some(line)) => (None, t(line.field.help, &[])),
+                _ => Default::default(),
+            };
         }
         let wrong = self.desk.on().and_then(|entry| entry.wrong.clone());
         if let Some(wrong) = wrong {
@@ -250,30 +342,40 @@ impl Face {
         trouble.map_or_else(Default::default, |text| (Some(Status::Warn), text))
     }
 
-    fn hints(&self) -> Vec<Hint> {
+    fn hints(&self, lines: &[Line]) -> Vec<Hint> {
+        if self.typing.is_some() {
+            return keys::typing();
+        }
         if self.searching {
             return keys::searching();
         }
-        let mut hints = keys::themes(&self.desk);
+        let mut hints = match self.values {
+            true => keys::values(&self.desk, lines.get(self.at)),
+            false => keys::themes(&self.desk),
+        };
         hints.push(("?", t("keys", &[])));
-        let close = self.desk.query.is_empty();
+        let close = !self.values && self.desk.query.is_empty();
         let leave = if close { "close" } else { "go back" };
         hints.push(("Esc", t(leave, &[])));
         hints
     }
 
-    fn said(&self, room: usize) -> Vec<String> {
-        let (status, text) = self.below();
+    fn said(&self, lines: &[Line], room: usize) -> Vec<String> {
+        let (status, text) = self.below(lines);
         let mark = status.map(|status| format!("{} {} ", status.square(), status.caps()));
         wrapped(&format!("{}{text}", mark.unwrap_or_default()), room)
     }
 
     pub(super) fn draw(&mut self) -> io::Result<()> {
         let size = self.terminal.size()?;
-        let (title, aside) = (t("Themes", &[]), self.aside());
-        let said = self.said(usize::from(size.width));
-        let hints = self.hints();
-        let (items, on) = themes(&self.desk);
+        let lines = self.desk.lines();
+        let (title, aside) = self.title();
+        let said = self.said(&lines, usize::from(size.width));
+        let hints = self.hints(&lines);
+        let (items, on) = match self.values {
+            true => values(lines, self.at, self.typing.as_ref()),
+            false => themes(&self.desk),
+        };
         let room = usize::from(size.height).saturating_sub(4 + said.len());
         let room = room.max(1);
         self.top = scrolled(self.top, on, items.len(), room);

@@ -19,13 +19,22 @@ use themes_core::model::Told;
 
 const TICK: Duration = Duration::from_millis(100);
 
+struct Typing {
+    text: String,
+    before: String,
+    whole: bool,
+}
+
 struct Face {
     screen: Screen,
     terminal: Terminal<CrosstermBackend<Stdout>>,
     desk: Desk,
     told: Receiver<Told>,
     wanted: Option<String>,
+    values: bool,
+    at: usize,
     top: usize,
+    typing: Option<Typing>,
     searching: bool,
     changed: bool,
     over: bool,
@@ -44,7 +53,10 @@ impl Face {
             desk,
             told,
             wanted,
+            values: false,
+            at: 0,
             top: 0,
+            typing: None,
             searching: false,
             changed: true,
             over: false,
