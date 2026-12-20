@@ -14,5 +14,7 @@ name = "solanum-theme"
 path = "src/main.rs"
 
 [dependencies]
-solanum-common = { path = "../solanum-common" }
+crossterm = "0.27.0"
+ratatui = "0.28.1"
+solanum-common = { path = "../solanum-common", features = ["tui"] }
 themes-core = { path = "core" }
