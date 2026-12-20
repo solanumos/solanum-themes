@@ -83,6 +83,7 @@ impl Face {
             '/' => {
                 self.back();
                 self.searching = true;
+                self.from = self.desk.on().map(|entry| entry.name.clone());
             }
             '?' => return self.sheet(),
             _ => {}
@@ -107,6 +108,9 @@ impl Face {
             KeyCode::Esc => {
                 self.desk.query.clear();
                 self.searching = false;
+                if let Some(name) = self.from.take() {
+                    self.desk.go(&name);
+                }
             }
             KeyCode::Enter => self.searching = false,
             KeyCode::Backspace => {

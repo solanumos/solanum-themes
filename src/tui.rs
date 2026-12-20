@@ -36,6 +36,7 @@ struct Face {
     top: usize,
     typing: Option<Typing>,
     searching: bool,
+    from: Option<String>,
     changed: bool,
     over: bool,
 }
@@ -58,6 +59,7 @@ impl Face {
             top: 0,
             typing: None,
             searching: false,
+            from: None,
             changed: true,
             over: false,
         })
