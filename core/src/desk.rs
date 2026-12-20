@@ -6,14 +6,16 @@ use std::io;
 
 use solanum_common::status::Status;
 use solanum_common::theme::{Colour, Theme};
+use solanum_common::words::t;
 
 use crate::contrast::{self, Fault, Reading};
 use crate::draft::{self, Draft, HIGH};
 use crate::fields::{self, FIELDS, Field, Kind};
 use crate::installed::Installed;
 use crate::making::{self, Making};
-use crate::model::{Model, Told};
+use crate::model::{Ask, Model, Told};
 use crate::shelf::{Entry, Shelf};
+use crate::store;
 
 pub use act::{Asks, Leaves, Question};
 
@@ -121,10 +123,24 @@ impl Desk {
         self.shelf.find(&self.at)
     }
 
+    fn settle(&mut self) {
+        if self.working == 0 {
+            self.notice = None;
+        }
+    }
+
+    pub fn look_again(&self) {
+        self.model.ask(Ask::Read);
+    }
+
     pub fn go(&mut self, name: &str) {
+        self.settle();
         self.new = false;
         if self.shelf.find(name).is_some() {
             self.at = name.to_string();
+        } else if !self.shelf.entries.is_empty() {
+            let text = t("There's no theme %s", &[&store::pretty(name)]);
+            self.say(Status::Fail, text);
         }
     }
 
@@ -133,8 +149,12 @@ impl Desk {
     }
 
     pub fn shown(&self, name: &str) -> Option<&Theme> {
+        let entry = self
+            .shelf
+            .find(name)
+            .filter(|entry| entry.wrong.is_none())?;
         let draft = self.drafts.get(name).map(Draft::theme);
-        draft.or_else(|| self.shelf.find(name).map(|entry| &entry.shown))
+        Some(draft.unwrap_or(&entry.shown))
     }
 
     pub fn theme(&self) -> Option<&Theme> {
@@ -214,11 +234,28 @@ impl Desk {
         self.drafts.get_mut(&self.at)
     }
 
-    pub fn set(&mut self, key: &str, text: &str) -> Result<(), String> {
+    fn set(&mut self, key: &str, text: &str) -> Result<(), String> {
+        self.settle();
         if self.new {
             return self.making.set(key, text);
         }
         self.draft().map_or(Ok(()), |draft| draft.set(key, text))
+    }
+
+    pub fn keep(&mut self, key: &str, text: &str) -> bool {
+        match self.set(key, text) {
+            Ok(()) => true,
+            Err(why) => {
+                self.say(Status::Fail, why);
+                false
+            }
+        }
+    }
+
+    pub fn typed(&mut self, key: &str, text: &str) -> bool {
+        let colour = fields::find(key).is_some_and(|field| field.kind == Kind::Colour);
+        let whole = text.trim().trim_start_matches('#').len() == 6;
+        (!colour || whole && draft::colour(text).is_some()) && self.set(key, text).is_ok()
     }
 
     pub fn step(&mut self, key: &str, by: i32) {
@@ -235,7 +272,7 @@ impl Desk {
             _ => turned(&self.options(key), now, by),
         };
         if let Some(next) = next {
-            let _ = self.set(key, &next);
+            self.keep(key, &next);
         }
     }
 
@@ -266,11 +303,5 @@ impl Desk {
         }
         let keys = making::KEYS.into_iter();
         keys.filter(|key| self.making.fix(key)).count()
-    }
-
-    pub fn typed(&mut self, key: &str, text: &str) -> bool {
-        let colour = fields::find(key).is_some_and(|field| field.kind == Kind::Colour);
-        let whole = text.trim().trim_start_matches('#').len() == 6;
-        (!colour || whole && draft::colour(text).is_some()) && self.set(key, text).is_ok()
     }
 }

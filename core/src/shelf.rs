@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use solanum_common::theme::Theme;
 
 use crate::{login, own, store, switch};
@@ -33,6 +35,10 @@ impl Entry {
             shown,
             wrong,
         }
+    }
+
+    pub fn place(&self) -> PathBuf {
+        store::folder(&self.name).unwrap_or_default()
     }
 }
 

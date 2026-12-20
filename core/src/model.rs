@@ -94,8 +94,8 @@ impl Model {
                     tell(Told::Shelf(Shelf::read()));
                     if let Some(done) = done {
                         tell(Told::Done(done));
+                        tell(Told::Rest);
                     }
-                    tell(Told::Rest);
                 }
             })?;
         Ok(Model {
