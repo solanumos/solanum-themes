@@ -1,5 +1,5 @@
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 
@@ -28,6 +28,7 @@ pub enum Ask {
 pub enum Done {
     Saved(String),
     Made(String, Vec<String>),
+    Taken(PathBuf, String, String),
     Applied(String, Vec<String>),
     Wrote(String, PathBuf),
     Removed(String),
@@ -57,6 +58,20 @@ fn apply(name: String) -> Result<Done, String> {
     Ok(Done::Applied(name, problems))
 }
 
+fn there(from: &Path) -> Option<(String, String)> {
+    let name = pack::named(from).filter(|name| store::valid(name))?;
+    let why = own::fresh(&name).err()?;
+    Some((name, why))
+}
+
+fn import(from: PathBuf, word: Option<String>) -> Result<Done, String> {
+    let there = word.is_none().then(|| there(&from)).flatten();
+    if let Some((name, why)) = there {
+        return Ok(Done::Taken(from, name, why));
+    }
+    pack::import(&from, word.as_deref()).map(|taken| Done::Made(taken.name, taken.left))
+}
+
 impl Ask {
     fn work(self) -> Option<Result<Done, String>> {
         Some(match self {
@@ -72,9 +87,7 @@ impl Ask {
             Ask::Export(name, to, over) => {
                 pack::export(&name, &to, over).map(|to| Done::Wrote(store::pretty(&name), to))
             }
-            Ask::Import(from, word) => {
-                pack::import(&from, word.as_deref()).map(|taken| Done::Made(taken.name, taken.left))
-            }
+            Ask::Import(from, word) => import(from, word),
             Ask::Remove(name) => own::remove(&name).map(|_| Done::Removed(name)),
             Ask::Login(on) => login::set(on).map(|()| Done::Login(on)),
         })

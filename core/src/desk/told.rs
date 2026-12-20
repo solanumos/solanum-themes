@@ -60,6 +60,7 @@ impl Desk {
                 self.made(&name, &left);
                 self.go_on(&name);
             }
+            Done::Taken(from, name, why) => self.rename(from, &name, &why),
             Done::Applied(name, problems) => self.applied(&name, &problems),
             Done::Wrote(label, to) => {
                 let text = t("%s is in %s", &[&label, &to.display()]);

@@ -8,7 +8,7 @@ use super::{Desk, Notice};
 use crate::draft::Draft;
 use crate::model::Ask;
 use crate::shelf::Entry;
-use crate::{login, own, pack, store};
+use crate::{login, own, store};
 
 const TRIES: usize = 100;
 
@@ -316,7 +316,7 @@ impl Desk {
             }
             Then::Export => self.export_to(&place(&answer)),
             Then::Over(to) => self.write(to, true),
-            Then::Import => self.import_from(place(&answer)),
+            Then::Import => self.take_in(place(&answer), None),
             Then::ImportAs(from) => self.take_in(from, Some(answer)),
             Then::Remove => self.removed(),
             Then::Leave => {
@@ -360,16 +360,11 @@ impl Desk {
         }
     }
 
-    fn import_from(&mut self, from: PathBuf) {
-        let named = pack::named(&from);
-        match named.map(|name| (own::fresh(&name).err(), name)) {
-            Some((Some(why), name)) if store::valid(&name) => {
-                let value = free(&store::pretty(&name));
-                let then = Then::ImportAs(from);
-                self.asked = Some(question(Asks::Name, &sentence(&why), &value, then));
-            }
-            _ => self.take_in(from, None),
-        }
+    pub(super) fn rename(&mut self, from: PathBuf, name: &str, why: &str) {
+        let value = free(&store::pretty(name));
+        let then = Then::ImportAs(from);
+        self.notice = None;
+        self.asked = Some(question(Asks::Name, &sentence(why), &value, then));
     }
 
     fn take_in(&mut self, from: PathBuf, word: Option<String>) {
