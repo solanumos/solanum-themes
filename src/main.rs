@@ -1,14 +1,18 @@
 mod tui;
 
+use std::env;
 use std::io::{IsTerminal, Write};
+use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 use solanum_common::log;
+use solanum_common::tui::usable;
 use solanum_common::words::t;
 use themes_core::{login, own, pack, palette, store, switch, systemd};
 
-const USAGE: &str = "Usage: solanum-theme set THEME
+const USAGE: &str = "Usage: solanum-theme [--tui [THEME]]
+       solanum-theme set THEME
        solanum-theme list
        solanum-theme current
        solanum-theme make NAME BACKGROUND FOREGROUND ACCENT
@@ -21,7 +25,10 @@ const USAGE: &str = "Usage: solanum-theme set THEME
        solanum-theme palette BACKGROUND FOREGROUND ACCENT
        solanum-theme follow
        solanum-theme login-screen [yes|no]
-       solanum-theme --tui [THEME]
+
+With no words it opens the themes in their window, or in the terminal when
+there's no desktop; --tui opens them in the terminal either way. There you try
+a theme's colours, faces and sizes on a drawn desktop, and change your own.
 
 set gives every program the theme's colours; when several switches wait, only
 the last one asked for runs. list names every theme: Solanum's, the ones
@@ -47,10 +54,8 @@ theme's folder in one file, and import takes such a file in as one of yours,
 once it's checked: it holds a theme.toml with good values, pictures and
 nothing that leads out of its folder. login-screen yes gives the login screen
 your theme's colours and faces, now and each time you set a theme, and asks
-for an administrator's password each time; no puts its own back.
-
---tui opens the themes in the terminal, where you try a theme's colours, faces
-and sizes on a drawn desktop, and change your own.";
+for an administrator's password each time; no puts its own back.";
+const WINDOW: &str = "/usr/bin/solanum-theme-gtk";
 
 fn show(text: &str) -> ExitCode {
     let _ = std::io::stdout().write_all(text.as_bytes());
@@ -174,10 +179,24 @@ fn current() -> ExitCode {
     show(&format!("{}\n", store::pretty(&switch::current())))
 }
 
+fn usage() -> ExitCode {
+    eprint!("{USAGE}");
+    ExitCode::from(2)
+}
+
+fn open() -> ExitCode {
+    let display = env::var_os("WAYLAND_DISPLAY").is_some();
+    if display && Path::new(WINDOW).exists() {
+        let error = Command::new(WINDOW).exec();
+        return failed(&t("%s didn't start: %s", &[&WINDOW, &error]));
+    }
+    if usable() { tui::open(None) } else { usage() }
+}
+
 fn main() -> ExitCode {
     systemd::take();
     log::start("solanum-theme");
-    let args: Vec<String> = std::env::args_os()
+    let args: Vec<String> = env::args_os()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
@@ -197,12 +216,10 @@ fn main() -> ExitCode {
         ["remove", name] => made(own::remove(name)),
         ["export", name, file] => export(name, file),
         ["import", file, rest @ ..] if rest.len() <= 1 => import(file, rest.first().copied()),
+        [] => open(),
         ["--tui"] => tui::open(None),
         ["--tui", name] => tui::open(Some(store::slug(name))),
         ["-h" | "--help"] => show(USAGE),
-        _ => {
-            eprint!("{USAGE}");
-            ExitCode::from(2)
-        }
+        _ => usage(),
     }
 }
