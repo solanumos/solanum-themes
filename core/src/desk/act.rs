@@ -278,6 +278,10 @@ impl Desk {
         self.leaving
     }
 
+    pub fn gone(&self) -> bool {
+        self.leaving && self.working == 0 && self.paint.is_none()
+    }
+
     pub fn stay(&mut self) {
         self.leaving = false;
     }

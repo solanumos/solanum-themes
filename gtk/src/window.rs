@@ -41,6 +41,7 @@ pub struct Window {
     asking: Cell<bool>,
     narrow: Cell<bool>,
     listing: Cell<bool>,
+    away: Cell<bool>,
 }
 
 fn hints() -> gtk::FlowBox {
@@ -100,6 +101,7 @@ impl Window {
                 asking: Cell::new(false),
                 narrow: Cell::new(false),
                 listing: Cell::new(true),
+                away: Cell::new(false),
             }
         });
         window.lay_out();
@@ -206,6 +208,7 @@ impl Window {
 
     pub fn come(self: &Rc<Self>, name: Option<String>) {
         self.desk.borrow_mut().stay();
+        self.away.set(false);
         if let Some(name) = &name {
             self.act(|desk| desk.go(name));
             self.to_side();
@@ -228,9 +231,14 @@ impl Window {
         if shelf && !self.entered.replace(true) {
             self.to_side();
         }
-        let desk = self.desk.borrow();
-        if desk.leaving() && !desk.working() {
+        let (gone, leaving) = {
+            let desk = self.desk.borrow();
+            (desk.gone(), desk.leaving())
+        };
+        if gone {
             self.window.destroy();
+        } else if !leaving && self.away.take() {
+            self.window.present();
         }
     }
 
@@ -294,7 +302,10 @@ impl Window {
     fn leaves(&self, leaves: Leaves) {
         match leaves {
             Leaves::Now => self.window.destroy(),
-            Leaves::Later => self.window.set_visible(false),
+            Leaves::Later => {
+                self.away.set(true);
+                self.window.set_visible(false);
+            }
             Leaves::Stays => {}
         }
     }

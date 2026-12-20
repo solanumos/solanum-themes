@@ -111,10 +111,6 @@ impl Desk {
         self.shelf.login
     }
 
-    pub fn working(&self) -> bool {
-        self.working > 0
-    }
-
     pub fn making(&self) -> bool {
         self.new
     }

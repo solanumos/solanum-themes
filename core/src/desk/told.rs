@@ -17,7 +17,15 @@ impl Desk {
                 self.applying = false;
                 self.failed(why);
             }
-            Told::Rest => self.working = self.working.saturating_sub(1),
+            Told::Rest => self.rest(),
+        }
+    }
+
+    fn rest(&mut self) {
+        self.working = self.working.saturating_sub(1);
+        let failed = |notice: &Notice| notice.status == Status::Fail;
+        if self.notice.as_ref().is_some_and(failed) {
+            self.leaving = false;
         }
     }
 
