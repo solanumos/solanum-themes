@@ -48,14 +48,20 @@ pub fn save(name: &str, text: &str) -> Result<PathBuf, String> {
     Ok(folder)
 }
 
-pub fn make(word: &str, [background, foreground, accent]: [Colour; 3]) -> Result<String, String> {
+fn made(name: &str) -> String {
+    let folder = paths::yours("themes").join(name);
+    t("Made %s in %s", &[&store::pretty(name), &folder.display()])
+}
+
+pub fn created(word: &str, [background, text, accent]: [Colour; 3]) -> Result<String, String> {
     let name = fresh(word)?;
-    let theme = palette(background, foreground, accent);
-    let folder = save(&name, &store::written(&theme, &[]))?;
-    Ok(t(
-        "Made %s in %s",
-        &[&store::pretty(&name), &folder.display()],
-    ))
+    let theme = palette(background, text, accent);
+    save(&name, &store::written(&theme, &[]))?;
+    Ok(name)
+}
+
+pub fn make(word: &str, colours: [Colour; 3]) -> Result<String, String> {
+    created(word, colours).map(|name| made(&name))
 }
 
 pub fn changes<'a>(words: &[&'a str]) -> Result<Vec<(&'a str, Colour)>, String> {
@@ -139,30 +145,44 @@ fn pictures(from: &Path, into: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub fn copy(from: &str, word: &str, words: &[&str]) -> Result<String, String> {
-    let from = store::slug(from);
-    let theme = changed(&store::read(&from)?, &changes(words)?)?;
+pub fn yours(name: &str) -> bool {
+    let own = paths::yours("themes").join(name);
+    store::folder(name).as_deref() == Some(own.as_path())
+}
+
+pub fn copied(from: &str, word: &str, theme: &Theme) -> Result<String, String> {
     let name = fresh(word)?;
     let folder = save(&name, &theme.to_string())?;
-    if let Some(source) = store::folder(&from) {
+    if let Some(source) = store::folder(from) {
         pictures(&source, &folder)
             .map_err(|error| t("the pictures can't be linked: %s", &[&error]))?;
     }
-    Ok(t(
-        "Made %s in %s",
-        &[&store::pretty(&name), &folder.display()],
-    ))
+    Ok(name)
+}
+
+pub fn copy(from: &str, word: &str, words: &[&str]) -> Result<String, String> {
+    let from = store::slug(from);
+    let theme = changed(&store::read(&from)?, &changes(words)?)?;
+    copied(&from, word, &theme).map(|name| made(&name))
+}
+
+fn mine(name: &str) -> Result<(), String> {
+    if yours(name) {
+        return Ok(());
+    }
+    let text = "%s isn't a theme of your own; make your own copy first: solanum-theme copy %s NAME";
+    Err(t(text, &[&store::pretty(name), &name]))
+}
+
+pub fn keep(name: &str, theme: &Theme) -> Result<(), String> {
+    mine(name)?;
+    save(name, &theme.to_string()).map(drop)
 }
 
 pub fn change(word: &str, words: &[&str]) -> Result<String, String> {
     let name = store::slug(word);
-    let own = paths::yours("themes").join(&name);
-    if store::folder(&name).as_deref() != Some(own.as_path()) {
-        let text =
-            "%s isn't a theme of your own; make your own copy first: solanum-theme copy %s NAME";
-        return Err(t(text, &[&store::pretty(&name), &name]));
-    }
+    mine(&name)?;
     let theme = changed(&store::read(&name)?, &changes(words)?)?;
-    save(&name, &theme.to_string())?;
+    keep(&name, &theme)?;
     Ok(t("Changed %s", &[&store::pretty(&name)]))
 }
