@@ -15,6 +15,7 @@ pub mod pack;
 pub mod palette;
 mod pointer;
 mod reload;
+pub mod shelf;
 mod slow;
 pub mod store;
 pub mod switch;
