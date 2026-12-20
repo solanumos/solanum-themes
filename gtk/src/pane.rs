@@ -12,8 +12,8 @@ use themes_core::desk::Desk;
 use crate::label::caption;
 use crate::preview::Preview;
 
-const WIDE: i32 = 400;
-const HIGH: i32 = 320;
+const ROOMY: (i32, i32) = (400, 320);
+const TIGHT: (i32, i32) = (280, 260);
 const NARROW: i32 = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +57,7 @@ fn button(label: &str, press: Press, heard: &Heard) -> gtk::Button {
 impl Pane {
     pub fn new(heard: impl Fn(Press) + 'static) -> Pane {
         let heard: Heard = Rc::new(heard);
-        let preview = Preview::new(WIDE, HIGH, false);
+        let preview = Preview::new(ROOMY.0, ROOMY.1, false);
         let mark = Mark::new(Status::Warn);
         mark.widget().set_valign(gtk::Align::Center);
         let count = caption("", "help");
@@ -166,5 +166,11 @@ impl Pane {
         self.quiet.set(true);
         self.follows.set_active(desk.login() == Some(true));
         self.quiet.set(false);
+    }
+
+    pub fn turn(&self, narrow: bool) {
+        let (wide, high) = if narrow { TIGHT } else { ROOMY };
+        self.preview.area.set_content_width(wide);
+        self.preview.area.set_content_height(high);
     }
 }

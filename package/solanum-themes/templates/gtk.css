@@ -31,6 +31,10 @@ box.pane {
   padding: 8px 32px 24px 16px;
 }
 
+.narrow box.pane {
+  padding: 8px 16px 24px;
+}
+
 box.pane label.label {
   font-weight: 600;
 }

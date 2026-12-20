@@ -21,6 +21,7 @@ use crate::values::Values;
 
 const WIDE: i32 = 1180;
 const HIGH: i32 = 720;
+const ROOMY: i32 = 1000;
 
 pub struct Window {
     window: gtk::ApplicationWindow,
@@ -38,6 +39,8 @@ pub struct Window {
     place: Cell<Option<&'static str>>,
     showing: Cell<bool>,
     asking: Cell<bool>,
+    narrow: Cell<bool>,
+    listing: Cell<bool>,
 }
 
 fn hints() -> gtk::FlowBox {
@@ -95,6 +98,8 @@ impl Window {
                 place: Cell::new(None),
                 showing: Cell::new(false),
                 asking: Cell::new(false),
+                narrow: Cell::new(false),
+                listing: Cell::new(true),
             }
         });
         window.lay_out();
@@ -123,7 +128,13 @@ impl Window {
         parts.add_css_class("frame");
         parts.append(&self.side.root);
         parts.append(&self.content);
-        self.window.set_child(Some(&parts));
+        let room = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_width(true)
+            .child(&parts)
+            .build();
+        self.window.set_child(Some(&room));
     }
 
     fn listen(self: &Rc<Self>) {
@@ -144,14 +155,52 @@ impl Window {
                 .iter()
                 .for_each(|window| window.desk.borrow().look_again());
         });
+        let window = Rc::downgrade(self);
+        self.window.connect_realize(move |own| {
+            let window = window.clone();
+            let Some(surface) = own.surface() else {
+                return;
+            };
+            surface.connect_layout(move |_, wide, _| {
+                let window = window.clone();
+                glib::idle_add_local_once(move || {
+                    let window = window.upgrade();
+                    window.iter().for_each(|window| window.turn(wide < ROOMY));
+                });
+            });
+        });
         self.listen_to_keys();
     }
 
+    fn turn(&self, narrow: bool) {
+        if self.narrow.replace(narrow) == narrow {
+            return;
+        }
+        if narrow {
+            self.window.add_css_class("narrow");
+        } else {
+            self.window.remove_css_class("narrow");
+        }
+        self.pane.turn(narrow);
+        self.part();
+    }
+
+    fn part(&self) {
+        let (narrow, listing) = (self.narrow.get(), self.listing.get());
+        self.side.root.set_hexpand(narrow);
+        self.side.root.set_visible(!narrow || listing);
+        self.content.set_visible(!narrow || !listing);
+    }
+
     fn to_side(&self) -> bool {
+        self.listing.set(true);
+        self.part();
         self.side.enter()
     }
 
     fn to_values(&self, key: Option<&str>) -> bool {
+        self.listing.set(false);
+        self.part();
         self.values.enter(key)
     }
 
