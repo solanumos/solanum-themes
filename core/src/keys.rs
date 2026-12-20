@@ -67,6 +67,7 @@ pub fn themes(desk: &Desk) -> Vec<Hint> {
         hints.push(hint("Delete", "to the Trash"));
     }
     hints.extend([hint("n", "new"), hint("i", "import"), hint("/", "search")]);
+    hints.extend(desk.login().map(|_| hint("l", "login screen")));
     hints
 }
 
