@@ -41,14 +41,12 @@ fn failed(error: io::Error) -> String {
     error.to_string()
 }
 
-fn header(name: &str, size: u64) -> io::Result<Header> {
+fn header(size: u64) -> Header {
     let mut header = Header::new_gnu();
     header.set_entry_type(EntryType::Regular);
     header.set_size(size);
     header.set_mode(0o644);
-    header.set_path(name)?;
-    header.set_cksum();
-    Ok(header)
+    header
 }
 
 fn fits(file: &str, size: u64) -> Result<u64, String> {
@@ -91,10 +89,10 @@ fn pack(name: &str, folder: &Path, into: File) -> Result<File, String> {
         read => read.map_err(failed)?,
     };
     let mut put = |file: &str, size: u64, data: &mut dyn Read| {
-        let header = header(&format!("{name}/{file}"), fits(file, size)?);
-        header
-            .and_then(|header| into.append(&header, data))
-            .map_err(failed)
+        let path = format!("{name}/{file}");
+        parts(&path)?;
+        let mut header = header(fits(file, size)?);
+        into.append_data(&mut header, path, data).map_err(failed)
     };
     put(THEME, toml.len() as u64, &mut toml.as_slice())?;
     let files = files(folder);
