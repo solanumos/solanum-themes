@@ -10,7 +10,7 @@ use themes_core::desk::{Asks, Question};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {
     Text(String),
-    Over(PathBuf),
+    File(PathBuf),
 }
 
 fn filters() -> gio::ListStore {
@@ -59,12 +59,8 @@ pub fn ask(
         Asks::Sure => look::choose(window, text, &[&question.go], move |at| {
             answered(at.map(|_| Answer::Text(String::new())));
         }),
-        Asks::OpenFrom => file(window, question, move |path| {
-            let path = path.map(|path| path.to_string_lossy().into_owned());
-            answered(path.map(Answer::Text));
-        }),
-        Asks::SaveTo => file(window, question, move |path| {
-            answered(path.map(Answer::Over));
+        Asks::OpenFrom | Asks::SaveTo => file(window, question, move |path| {
+            answered(path.map(Answer::File));
         }),
     }
 }

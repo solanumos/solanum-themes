@@ -287,8 +287,8 @@ impl Window {
         let leaves = {
             let mut desk = self.desk.borrow_mut();
             match answer {
-                Some(Answer::Over(to)) => {
-                    desk.write_over(to);
+                Some(Answer::File(file)) => {
+                    desk.picked(file);
                     Leaves::Stays
                 }
                 Some(Answer::Text(text)) => desk.answer(Some(text)),

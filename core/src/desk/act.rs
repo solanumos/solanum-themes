@@ -348,9 +348,12 @@ impl Desk {
         self.write(to.to_path_buf(), false);
     }
 
-    pub fn write_over(&mut self, to: PathBuf) {
-        self.asked = None;
-        self.write(to, true);
+    pub fn picked(&mut self, file: PathBuf) {
+        match self.asked.take().map(|asked| asked.asks) {
+            Some(Asks::SaveTo) => self.write(file, true),
+            Some(Asks::OpenFrom) => self.take_in(file, None),
+            _ => {}
+        }
     }
 
     fn write(&mut self, to: PathBuf, over: bool) {
