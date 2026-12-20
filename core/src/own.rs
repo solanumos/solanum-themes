@@ -110,18 +110,31 @@ pub fn changed(source: &Theme, changes: &[(&str, Colour)]) -> Result<Theme, Stri
     Ok(theme)
 }
 
+fn picture(from: &Path, into: &Path) -> io::Result<()> {
+    let file = from.canonicalize()?;
+    if file.starts_with(paths::package("themes")) {
+        return atomic::link(&file, into);
+    }
+    if file.is_file() {
+        fs::copy(&file, into)?;
+    }
+    Ok(())
+}
+
 fn pictures(from: &Path, into: &Path) -> io::Result<()> {
     let preview = from.join("preview.jpg");
     if preview.is_file() {
-        atomic::link(&preview.canonicalize()?, &into.join("preview.jpg"))?;
+        picture(&preview, &into.join("preview.jpg"))?;
     }
     let Ok(entries) = fs::read_dir(from.join("backgrounds")) else {
         return Ok(());
     };
     fs::create_dir_all(into.join("backgrounds"))?;
     for entry in entries.flatten() {
-        let picture = entry.path().canonicalize()?;
-        atomic::link(&picture, &into.join("backgrounds").join(entry.file_name()))?;
+        picture(
+            &entry.path(),
+            &into.join("backgrounds").join(entry.file_name()),
+        )?;
     }
     Ok(())
 }
