@@ -8,7 +8,7 @@ use std::process::{Command, ExitCode};
 
 use solanum_common::log;
 use solanum_common::tui::usable;
-use solanum_common::words::t;
+use solanum_common::words::{self, t};
 use themes_core::{login, own, pack, palette, store, switch, systemd};
 
 const USAGE: &str = "Usage: solanum-theme [--tui [THEME]]
@@ -196,6 +196,7 @@ fn open() -> ExitCode {
 fn main() -> ExitCode {
     systemd::take();
     log::start("solanum-theme");
+    words::start("solanum-themes");
     let args: Vec<String> = env::args_os()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())

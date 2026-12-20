@@ -9,7 +9,7 @@ const PAIR: &str = "[a-z][a-z-]{0,31}=(#[0-9A-Fa-f]{6}|[A-Za-z0-9][A-Za-z0-9 ._+
 const MOST: usize = 16;
 
 fn main() -> ExitCode {
-    words::start("themes");
+    words::start("solanum-themes");
     Helper::new("themes")
         .verb("login-screen", PAIR, login::paint)
         .takes(0..=MOST)

@@ -100,7 +100,7 @@ fn show(app: &gtk::Application, name: Option<String>) -> i32 {
 fn main() -> glib::ExitCode {
     systemd::take();
     log::start("solanum-theme-gtk");
-    words::start("themes");
+    words::start("solanum-themes");
     let args: Vec<OsString> = std::env::args_os().collect();
     if let Err(usage) = named(&args) {
         eprintln!("{usage}");
