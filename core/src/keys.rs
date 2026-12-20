@@ -46,31 +46,27 @@ fn hint(keys: &'static str, does: &str) -> Hint {
 }
 
 fn both(desk: &Desk) -> Vec<Hint> {
-    let mut hints = Vec::new();
     if desk.making() {
-        hints.push(hint("s", "make it"));
-    } else {
-        if desk.on().is_some_and(|entry| desk.changes(&entry.name) > 0) {
-            hints.push(hint("s", "save"));
-        }
-        hints.push(hint("a", "apply"));
+        return vec![hint("s", "make it")];
     }
-    hints
+    let Some(entry) = desk.on().filter(|entry| entry.wrong.is_none()) else {
+        return Vec::new();
+    };
+    let save = (desk.changes(&entry.name) > 0).then(|| hint("s", "save"));
+    save.into_iter().chain([hint("a", "apply")]).collect()
 }
 
 pub fn themes(desk: &Desk) -> Vec<Hint> {
-    let mut hints = vec![hint("Up Down", "move"), hint("Enter", "change")];
-    hints.extend(both(desk));
-    hints.extend([
-        hint("c", "copy"),
-        hint("n", "new"),
-        hint("e", "export"),
-        hint("i", "import"),
-    ]);
+    let mut hints = vec![hint("Up Down", "move")];
+    if desk.on().is_some_and(|entry| entry.wrong.is_none()) {
+        hints.push(hint("Enter", "change"));
+        hints.extend(both(desk));
+        hints.extend([hint("c", "copy"), hint("e", "export")]);
+    }
     if desk.on().is_some_and(|entry| entry.yours) {
         hints.push(hint("Delete", "to the Trash"));
     }
-    hints.push(hint("/", "search"));
+    hints.extend([hint("n", "new"), hint("i", "import"), hint("/", "search")]);
     hints
 }
 
@@ -97,6 +93,10 @@ pub fn values(desk: &Desk, line: Option<&Line>) -> Vec<Hint> {
     }
     hints.extend(both(desk));
     hints
+}
+
+pub fn searching() -> Vec<Hint> {
+    vec![hint("Enter", "the first one"), hint("Esc", "clear")]
 }
 
 pub fn typing() -> Vec<Hint> {
