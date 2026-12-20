@@ -323,9 +323,10 @@ impl Window {
     fn moved(self: &Rc<Self>, moved: Moved) {
         match moved {
             Moved::Picked(name) => self.act(|desk| desk.go(&name)),
-            Moved::Entered => {
+            Moved::Entered if self.narrow.get() => {
                 self.to_values(self.place.get());
             }
+            Moved::Entered => {}
             Moved::Searched(text) => self.act(|desk| desk.query = text),
             Moved::Leave => self.leave(),
             Moved::New => self.start_new(),
