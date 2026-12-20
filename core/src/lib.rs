@@ -11,6 +11,7 @@ mod kde;
 mod legacy;
 pub mod own;
 pub mod palette;
+mod pointer;
 mod reload;
 mod slow;
 pub mod store;

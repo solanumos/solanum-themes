@@ -13,7 +13,7 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::{apps, reload, slow, store, systemd, toolkits};
+use crate::{apps, pointer, reload, slow, store, systemd, toolkits};
 
 const MOST: u64 = 1 << 20;
 const DEFAULT: &str = "solanum-dark";
@@ -316,7 +316,9 @@ pub(crate) fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     fs::write(into.join("themes/name"), format!("{name}\n")).map_err(failed)?;
     fs::write(into.join("themes/filled"), filled).map_err(failed)?;
     problems.extend(wallpaper(&into, name));
+    pointer::into(&into, theme).map_err(failed)?;
     settle(&into).map_err(failed)?;
+    let pointed = before.is_some_and(|before| pointer::had(&state().join(before.to_string())));
     let target = Path::new("themes").join(number.to_string());
     atomic::link(&target, &link())
         .map_err(|error| t("the theme link can't change: %s", &[&error]))?;
@@ -325,6 +327,7 @@ pub(crate) fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
         problems.extend(reload::all());
         problems.extend(followed.join().unwrap_or_default());
     });
+    problems.extend(pointer::follow(theme, pointed));
     for old in numbers() {
         if old != number && Some(old) != before {
             let _ = fs::remove_dir_all(state().join(old.to_string()));

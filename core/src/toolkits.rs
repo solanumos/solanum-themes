@@ -10,7 +10,7 @@ use solanum_common::{fs as atomic, paths};
 
 use crate::{apps, ini, installed, kde, switch};
 
-const INTERFACE: &str = "org.gnome.desktop.interface";
+pub const INTERFACE: &str = "org.gnome.desktop.interface";
 
 fn xdg(name: &str, fallback: &str) -> PathBuf {
     env::var_os(name)
@@ -71,7 +71,7 @@ pub fn relinked(file: &str, link: &Path) -> Option<String> {
     link_as(file, link, true)
 }
 
-fn gsettings(args: &[&str]) -> Option<String> {
+pub fn gsettings(args: &[&str]) -> Option<String> {
     match Limit::secs(3).capture("gsettings", args) {
         Ok(output) if output.ok() => None,
         Ok(output) => Some(t(
