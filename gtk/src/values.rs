@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use solanum_common::look::gtk;
 use solanum_common::look::gtk::prelude::*;
+use solanum_common::look::gtk::{self, glib};
 use solanum_common::words::t;
 use themes_core::desk::Desk;
 use themes_core::fields::{FIELDS, Field};
@@ -124,5 +124,10 @@ impl Values {
             self.reach(row);
         }
         row.is_some()
+    }
+
+    pub fn refresh_heads(&self) {
+        let list = self.list.clone();
+        glib::idle_add_local_once(move || list.invalidate_headers());
     }
 }

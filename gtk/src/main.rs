@@ -1,5 +1,8 @@
+mod ask;
 mod front;
 mod label;
+mod notice;
+mod pane;
 mod preview;
 mod row;
 mod side;

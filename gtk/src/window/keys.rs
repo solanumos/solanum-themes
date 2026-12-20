@@ -9,6 +9,8 @@ use themes_core::fields::Kind;
 use super::Window;
 use crate::row::Row;
 
+const ZONES: usize = 4;
+
 fn down(key: Key) -> Option<i32> {
     match key {
         Key::Up | Key::KP_Up => Some(-1),
@@ -48,7 +50,8 @@ impl Window {
             return false;
         }
         match key {
-            Key::Tab | Key::ISO_Left_Tab => return self.tab(),
+            Key::Tab => return self.tab(held.contains(ModifierType::SHIFT_MASK)),
+            Key::ISO_Left_Tab => return self.tab(true),
             _ => {}
         }
         if let Some(row) = self.values.typing() {
@@ -132,6 +135,7 @@ impl Window {
             Key::Return | Key::KP_Enter | Key::Right | Key::KP_Right => {
                 self.to_values(self.place.get());
             }
+            Key::Delete | Key::KP_Delete => self.act(Desk::remove),
             _ => match down(key) {
                 Some(by) => self.side.step(by),
                 None => return false,
@@ -142,10 +146,21 @@ impl Window {
 
     fn letter(self: &Rc<Self>, key: Key) -> bool {
         match key {
+            Key::a => self.act(Desk::apply),
+            Key::s => self.act(Desk::save),
+            Key::c => self.act(Desk::copy),
+            Key::e => self.act(Desk::export),
+            Key::i => self.act(Desk::import),
+            Key::n => self.start_new(),
             Key::f => {
                 self.act(Desk::fix_all);
             }
             Key::u => self.undo(),
+            Key::l => self.act(|desk| {
+                if let Some(on) = desk.login() {
+                    desk.follow_login(!on);
+                }
+            }),
             Key::slash => {
                 self.to_side();
                 self.side.search.grab_focus();
@@ -163,12 +178,33 @@ impl Window {
         }
     }
 
-    fn tab(&self) -> bool {
-        self.window.set_focus_visible(true);
-        if self.values.held().is_some() {
-            self.to_side()
+    fn tab(&self, back: bool) -> bool {
+        let direction = if back {
+            gtk::DirectionType::TabBackward
         } else {
-            self.to_values(self.place.get())
+            gtk::DirectionType::TabForward
+        };
+        self.window.set_focus_visible(true);
+        let focus = self.focus();
+        let (pane, foot) = (&self.pane.root, &self.side.foot);
+        let within =
+            |part: &gtk::Widget| focus.as_ref().is_some_and(|focus| focus.is_ancestor(part));
+        let now = match () {
+            _ if self.values.held().is_some() => 1,
+            _ if within(pane.upcast_ref()) => 2,
+            _ if within(foot.upcast_ref()) => 3,
+            _ => 0,
+        };
+        let step = |zone: usize| match zone {
+            0 => self.to_side(),
+            1 => self.to_values(self.place.get()),
+            2 => pane.child_focus(direction),
+            _ => foot.is_mapped() && foot.child_focus(direction),
+        };
+        if now > 1 && step(now) {
+            return true;
         }
+        let next = |by: usize| if back { now + ZONES - by } else { now + by } % ZONES;
+        (1..=ZONES).any(|by| step(next(by)))
     }
 }

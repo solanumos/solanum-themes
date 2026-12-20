@@ -21,6 +21,8 @@ pub enum Moved {
     Entered,
     Searched(String),
     Leave,
+    New,
+    Import,
 }
 
 type Heard = Rc<dyn Fn(Moved)>;
@@ -37,6 +39,7 @@ struct Item {
 pub struct Side {
     pub root: gtk::Box,
     pub search: gtk::SearchEntry,
+    pub foot: gtk::Box,
     list: gtk::ListBox,
     empty: gtk::Label,
     items: RefCell<Vec<Item>>,
@@ -132,21 +135,34 @@ impl Side {
             .vexpand(true)
             .child(&list)
             .build();
+        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        foot.add_css_class("foot");
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.add_css_class("sidebar");
         root.set_width_request(ACROSS);
         root.append(&search);
         root.append(&empty);
         root.append(&room);
+        root.append(&foot);
         let side = Rc::new(Side {
             root,
             search,
+            foot,
             list,
             empty,
             items: RefCell::default(),
             quiet: Cell::new(false),
             heard: Rc::new(heard),
         });
+        for (word, moved) in [("New", Moved::New), ("Import", Moved::Import)] {
+            let button = gtk::Button::with_label(&t(word, &[]));
+            let weak = Rc::downgrade(&side);
+            button.connect_clicked(move |_| {
+                let side = weak.upgrade();
+                side.iter().for_each(|side| side.hear(moved.clone()));
+            });
+            side.foot.append(&button);
+        }
         side.listen();
         side
     }
