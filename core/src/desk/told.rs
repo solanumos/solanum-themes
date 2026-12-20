@@ -7,6 +7,17 @@ use crate::model::{Done, Told};
 use crate::shelf::{Entry, Shelf};
 use crate::store;
 
+const FEW: usize = 3;
+
+fn few(names: &[String]) -> String {
+    let some: Vec<&str> = names.iter().take(FEW).map(String::as_str).collect();
+    let some = some.join(", ");
+    match names.len().saturating_sub(FEW) {
+        0 => some,
+        more => t("%s and %d more", &[&some, &more]),
+    }
+}
+
 impl Desk {
     pub fn told(&mut self, told: Told) {
         match told {
@@ -93,7 +104,7 @@ impl Desk {
             return self.say(Status::Pass, text);
         }
         let text = "%s is one of your themes now, without %s, which a theme can't bring";
-        self.say(Status::Warn, t(text, &[&label, &left.join(", ")]));
+        self.say(Status::Warn, t(text, &[&label, &few(left)]));
     }
 
     fn applied(&mut self, name: &str, problems: &[String]) {
