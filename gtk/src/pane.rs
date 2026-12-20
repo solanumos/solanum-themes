@@ -6,8 +6,7 @@ use solanum_common::look::gtk;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
-use themes_core::contrast::Fault;
-use themes_core::desk::Desk;
+use themes_core::desk::{Desk, Line};
 
 use crate::label::caption;
 use crate::preview::Preview;
@@ -136,20 +135,11 @@ impl Pane {
     pub fn show(&self, desk: &Desk) {
         self.preview.show(desk.theme());
         self.preview.area.set_visible(desk.theme().is_some());
-        let lines = desk.lines();
-        let faults: Vec<&Fault> = lines
-            .iter()
-            .filter_map(|line| line.fault.as_ref())
-            .collect();
-        let faint = faults.iter().filter(|fault| fault.key != "mode").count();
-        self.faults.set_visible(!faults.is_empty());
-        self.fix
-            .set_visible(faults.iter().any(|fault| fault.fix.is_some()));
-        self.count.set_text(&match (faint, faults.first()) {
-            (0, Some(mode)) => mode.text.clone(),
-            (1, _) => t("1 colour is hard to read", &[]),
-            (count, _) => t("%d colours are hard to read", &[&count]),
-        });
+        let trouble = desk.trouble();
+        self.faults.set_visible(trouble.is_some());
+        self.count.set_text(&trouble.unwrap_or_default());
+        let fixes = |line: &Line| line.fault.as_ref().is_some_and(|fault| fault.fix.is_some());
+        self.fix.set_visible(desk.lines().iter().any(fixes));
         let making = desk.making();
         let on = desk.on().filter(|entry| !making && entry.wrong.is_none());
         let changed = on.is_some_and(|entry| desk.changes(&entry.name) > 0);

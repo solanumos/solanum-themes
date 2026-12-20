@@ -217,9 +217,19 @@ impl Desk {
         fields.map(|field| self.line(theme, field)).collect()
     }
 
-    pub fn faults(&self) -> usize {
-        let faulty = |line: &Line| line.fault.is_some();
-        self.lines().iter().filter(|line| faulty(line)).count()
+    pub fn trouble(&self) -> Option<String> {
+        let faults: Vec<Fault> = self
+            .lines()
+            .into_iter()
+            .filter_map(|line| line.fault)
+            .collect();
+        let faint = faults.iter().filter(|fault| fault.key != "mode").count();
+        let first = faults.first()?;
+        Some(match faint {
+            0 => first.text.clone(),
+            1 => t("1 colour is hard to read", &[]),
+            _ => t("%d colours are hard to read", &[&faint]),
+        })
     }
 
     fn draft(&mut self) -> Option<&mut Draft> {
