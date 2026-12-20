@@ -1,0 +1,375 @@
+use std::path::{Path, PathBuf};
+
+use solanum_common::paths;
+use solanum_common::status::Status;
+use solanum_common::words::t;
+
+use super::{Desk, Notice};
+use crate::draft::Draft;
+use crate::model::Ask;
+use crate::shelf::Entry;
+use crate::{own, pack, store};
+
+const TRIES: usize = 100;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asks {
+    Name,
+    Sure,
+    SaveTo,
+    OpenFrom,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Then {
+    Copy { apply: bool },
+    Make,
+    Export,
+    Over(PathBuf),
+    Import,
+    ImportAs(PathBuf),
+    Remove,
+    Leave,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Question {
+    pub asks: Asks,
+    pub text: String,
+    pub value: String,
+    pub go: String,
+    then: Then,
+}
+
+pub enum Leaves {
+    Now,
+    Later,
+    Stays,
+}
+
+fn question(asks: Asks, text: &str, value: &str, then: Then) -> Question {
+    let go = match then {
+        Then::Remove => "Move to the Trash",
+        Then::Leave => "Close without saving",
+        Then::Over(_) => "Write over it",
+        _ => "OK",
+    };
+    Question {
+        asks,
+        text: text.to_string(),
+        value: value.to_string(),
+        go: t(go, &[]),
+        then,
+    }
+}
+
+fn sentence(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(letters).collect()
+}
+
+fn free(label: &str) -> String {
+    let names = std::iter::once(label.to_string())
+        .chain((2..TRIES).map(|number| format!("{label} {number}")));
+    let mut names = names.filter(|name| own::fresh(name).is_ok());
+    names.next().unwrap_or_default()
+}
+
+fn place(text: &str) -> PathBuf {
+    let text = text.trim();
+    match text.strip_prefix("~/") {
+        Some(rest) => paths::home().join(rest),
+        None => paths::home().join(text),
+    }
+}
+
+impl Desk {
+    pub(super) fn say(&mut self, status: Status, text: String) {
+        self.notice = Some(Notice { status, text });
+    }
+
+    fn work(&mut self, doing: String, ask: Ask) {
+        self.say(Status::Running, doing);
+        self.working += 1;
+        self.model.ask(ask);
+    }
+
+    fn busy(&mut self) -> bool {
+        let busy = self.working > 0;
+        if busy {
+            let text = t("Still busy with the last thing you asked for", &[]);
+            self.say(Status::Running, text);
+        }
+        busy
+    }
+
+    fn usable(&mut self) -> Option<Entry> {
+        if self.new {
+            self.say(Status::Warn, t("Make this theme first", &[]));
+            return None;
+        }
+        let entry = self.on().cloned()?;
+        match entry.wrong.clone() {
+            Some(why) => {
+                self.say(Status::Fail, why);
+                None
+            }
+            None => Some(entry),
+        }
+    }
+
+    fn name(&mut self, entry: &Entry, apply: bool) {
+        let own = t("My %s", &[&entry.label]);
+        let value = free(if entry.yours { &entry.label } else { &own });
+        let text = match entry.yours {
+            true => "Name the copy of %s",
+            false => "%s stays as it is. Name your own copy",
+        };
+        let text = t(text, &[&entry.label]);
+        self.asked = Some(question(Asks::Name, &text, &value, Then::Copy { apply }));
+    }
+
+    pub fn apply(&mut self) {
+        let Some(entry) = self.usable().filter(|_| !self.busy()) else {
+            return;
+        };
+        let changed = self.changes(&entry.name) > 0;
+        if changed && !entry.yours {
+            return self.name(&entry, true);
+        }
+        if changed {
+            self.applying = true;
+            return self.put(&entry);
+        }
+        self.set_in(&entry.name);
+    }
+
+    pub(super) fn set_in(&mut self, name: &str) {
+        let doing = t("Setting %s", &[&store::pretty(name)]);
+        self.work(doing, Ask::Apply(name.to_string()));
+    }
+
+    fn put(&mut self, entry: &Entry) {
+        if let Some(file) = self.drafts.get(&entry.name).map(Draft::file).cloned() {
+            let doing = t("Saving %s", &[&entry.label]);
+            self.work(doing, Ask::Save(entry.name.clone(), file));
+        }
+    }
+
+    pub fn save(&mut self) {
+        if self.new {
+            return self.make();
+        }
+        let Some(entry) = self.usable().filter(|_| !self.busy()) else {
+            return;
+        };
+        match (self.changes(&entry.name), entry.yours) {
+            (0, _) => self.say(Status::NotRun, t("Nothing has changed", &[])),
+            (_, true) => self.put(&entry),
+            (_, false) => self.name(&entry, false),
+        }
+    }
+
+    pub fn copy(&mut self) {
+        if let Some(entry) = self.usable().filter(|_| !self.busy()) {
+            self.name(&entry, false);
+        }
+    }
+
+    pub fn start_new(&mut self) {
+        self.new = true;
+        self.notice = None;
+    }
+
+    pub fn leave_new(&mut self) -> bool {
+        std::mem::take(&mut self.new)
+    }
+
+    fn make(&mut self) {
+        if !self.busy() {
+            let value = free(&t("My Theme", &[]));
+            let text = t("Name your theme", &[]);
+            self.asked = Some(question(Asks::Name, &text, &value, Then::Make));
+        }
+    }
+
+    pub fn export(&mut self) {
+        let Some(entry) = self.usable().filter(|_| !self.busy()) else {
+            return;
+        };
+        if self.changes(&entry.name) > 0 {
+            let text = t("Save %s first: a file holds what's saved", &[&entry.label]);
+            return self.say(Status::Warn, text);
+        }
+        let value = format!("{}.tar", entry.name);
+        let text = t("The file to put %s in", &[&entry.label]);
+        self.asked = Some(question(Asks::SaveTo, &text, &value, Then::Export));
+    }
+
+    pub fn import(&mut self) {
+        if !self.busy() {
+            let text = t("A theme's file", &[]);
+            self.asked = Some(question(Asks::OpenFrom, &text, "", Then::Import));
+        }
+    }
+
+    pub fn remove(&mut self) {
+        let entry = self.on().filter(|_| !self.new).cloned();
+        let Some(entry) = entry.filter(|_| !self.busy()) else {
+            return;
+        };
+        if !entry.yours {
+            let text = t("%s isn't a theme of your own, so it stays", &[&entry.label]);
+            return self.say(Status::Warn, text);
+        }
+        let text = t("Move %s to the Trash?", &[&entry.label]);
+        self.asked = Some(question(Asks::Sure, &text, "", Then::Remove));
+    }
+
+    pub fn follow_login(&mut self, on: bool) {
+        if !self.busy() {
+            self.paint_login(on);
+        }
+    }
+
+    pub(super) fn paint_login(&mut self, on: bool) {
+        if self.terminal {
+            self.paint = Some(on);
+            return;
+        }
+        let doing = t("Waiting for an administrator's password", &[]);
+        self.work(doing, Ask::Login(on));
+    }
+
+    pub fn paints(&mut self) -> Option<bool> {
+        self.paint.take()
+    }
+
+    fn wait_to_leave(&mut self) -> Leaves {
+        self.leaving = self.working > 0;
+        if self.leaving {
+            Leaves::Later
+        } else {
+            Leaves::Now
+        }
+    }
+
+    pub fn leave(&mut self) -> Leaves {
+        let unsaved: Vec<&Entry> = self
+            .shelf
+            .entries
+            .iter()
+            .filter(|entry| self.changes(&entry.name) > 0)
+            .collect();
+        let text = match unsaved.as_slice() {
+            [] => return self.wait_to_leave(),
+            [only] => t("%s has changes that aren't saved", &[&only.label]),
+            several => t(
+                "%d themes have changes that aren't saved",
+                &[&several.len()],
+            ),
+        };
+        self.asked = Some(question(Asks::Sure, &text, "", Then::Leave));
+        Leaves::Stays
+    }
+
+    pub fn leaving(&self) -> bool {
+        self.leaving
+    }
+
+    pub fn stay(&mut self) {
+        self.leaving = false;
+    }
+
+    fn again(&mut self, mut asked: Question, value: &str, why: &str) {
+        asked.text = sentence(why);
+        asked.value = value.to_string();
+        self.asked = Some(asked);
+    }
+
+    pub fn answer(&mut self, answer: Option<String>) -> Leaves {
+        let Some((asked, answer)) = self.asked.take().zip(answer) else {
+            return Leaves::Stays;
+        };
+        let naming = asked.asks == Asks::Name;
+        if let Some(why) = own::fresh(&answer).err().filter(|_| naming) {
+            self.again(asked, &answer, &why);
+            return Leaves::Stays;
+        }
+        match asked.then.clone() {
+            Then::Copy { apply } => self.copied(answer, apply),
+            Then::Make => {
+                let doing = t("Making %s", &[&answer]);
+                self.work(doing, Ask::Make(answer, self.making.colours()));
+            }
+            Then::Export => self.export_to(&place(&answer)),
+            Then::Over(to) => self.write(to, true),
+            Then::Import => self.import_from(place(&answer)),
+            Then::ImportAs(from) => self.take_in(from, Some(answer)),
+            Then::Remove => self.removed(),
+            Then::Leave => {
+                self.drafts.clear();
+                return self.wait_to_leave();
+            }
+        }
+        Leaves::Stays
+    }
+
+    fn copied(&mut self, word: String, apply: bool) {
+        let Some(entry) = self.on().cloned() else {
+            return;
+        };
+        let draft = self.drafts.get(&entry.name).map(Draft::file).cloned();
+        let file = draft.unwrap_or(entry.file);
+        self.applying = apply;
+        let doing = t("Making %s", &[&word]);
+        self.work(doing, Ask::Copy(entry.name, word, file));
+    }
+
+    fn export_to(&mut self, to: &Path) {
+        if to.is_file() {
+            let text = t("%s is already there", &[&to.display()]);
+            let then = Then::Over(to.to_path_buf());
+            self.asked = Some(question(Asks::Sure, &text, "", then));
+            return;
+        }
+        self.write(to.to_path_buf(), false);
+    }
+
+    pub fn write_over(&mut self, to: PathBuf) {
+        self.asked = None;
+        self.write(to, true);
+    }
+
+    fn write(&mut self, to: PathBuf, over: bool) {
+        if let Some(entry) = self.on().cloned() {
+            let doing = t("Writing %s", &[&to.display()]);
+            self.work(doing, Ask::Export(entry.name, to, over));
+        }
+    }
+
+    fn import_from(&mut self, from: PathBuf) {
+        let named = pack::named(&from);
+        match named.map(|name| (own::fresh(&name).err(), name)) {
+            Some((Some(why), name)) if store::valid(&name) => {
+                let value = free(&store::pretty(&name));
+                let then = Then::ImportAs(from);
+                self.asked = Some(question(Asks::Name, &sentence(&why), &value, then));
+            }
+            _ => self.take_in(from, None),
+        }
+    }
+
+    fn take_in(&mut self, from: PathBuf, word: Option<String>) {
+        let doing = t("Checking %s", &[&from.display()]);
+        self.work(doing, Ask::Import(from, word));
+    }
+
+    fn removed(&mut self) {
+        if let Some(entry) = self.on().cloned() {
+            let doing = t("Moving %s to the Trash", &[&entry.label]);
+            self.work(doing, Ask::Remove(entry.name));
+        }
+    }
+}

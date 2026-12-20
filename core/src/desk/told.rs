@@ -1,0 +1,124 @@
+use solanum_common::status::Status;
+use solanum_common::words::t;
+
+use super::{Desk, Notice};
+use crate::making::Making;
+use crate::model::{Done, Told};
+use crate::shelf::{Entry, Shelf};
+use crate::store;
+
+impl Desk {
+    pub fn told(&mut self, told: Told) {
+        match told {
+            Told::Shelf(shelf) => self.shelved(shelf),
+            Told::Installed(installed) => self.installed = installed,
+            Told::Done(Ok(done)) => self.done(done),
+            Told::Done(Err(why)) => {
+                self.applying = false;
+                self.failed(why);
+            }
+            Told::Rest => self.working = self.working.saturating_sub(1),
+        }
+    }
+
+    fn shelved(&mut self, shelf: Shelf) {
+        self.shelf = shelf;
+        let name = |entry: &Entry| entry.name.clone();
+        if self.shelf.find(&self.at).is_none() {
+            let there = self.shelf.find(&self.shelf.current).map(name);
+            let first = || self.shelf.entries.first().map(name);
+            self.at = there.or_else(first).unwrap_or_default();
+        }
+        let shelf = &self.shelf;
+        self.drafts
+            .retain(|name, draft| draft.changes() > 0 && shelf.find(name).is_some());
+    }
+
+    fn failed(&mut self, why: String) {
+        match self.applied.take() {
+            Some(applied) => self.say(Status::Warn, format!("{}. {why}", applied.text)),
+            None => self.say(Status::Fail, why),
+        }
+    }
+
+    fn done(&mut self, done: Done) {
+        match done {
+            Done::Saved(name) => {
+                self.drafts.remove(&name);
+                self.say(Status::Pass, t("%s is saved", &[&store::pretty(&name)]));
+                self.go_on(&name);
+            }
+            Done::Made(name, left) => {
+                self.made(&name, &left);
+                self.go_on(&name);
+            }
+            Done::Applied(name, problems) => self.applied(&name, &problems),
+            Done::Wrote(label, to) => {
+                let text = t("%s is in %s", &[&label, &to.display()]);
+                self.say(Status::Pass, text);
+            }
+            Done::Removed(name) => {
+                let label = store::pretty(&name);
+                self.say(Status::Pass, t("%s is in the Trash", &[&label]));
+            }
+            Done::Login(on) => self.painted(on),
+        }
+    }
+
+    fn go_on(&mut self, name: &str) {
+        if std::mem::take(&mut self.applying) {
+            self.set_in(name);
+        }
+    }
+
+    fn made(&mut self, name: &str, left: &[String]) {
+        let before = std::mem::replace(&mut self.at, name.to_string());
+        if std::mem::take(&mut self.new) {
+            self.making = Making::default();
+        } else {
+            self.drafts.remove(&before);
+        }
+        let label = store::pretty(name);
+        if left.is_empty() {
+            let text = t("%s is one of your themes now", &[&label]);
+            return self.say(Status::Pass, text);
+        }
+        let text = "%s is one of your themes now, without %s, which a theme can't bring";
+        self.say(Status::Warn, t(text, &[&label, &left.join(", ")]));
+    }
+
+    fn applied(&mut self, name: &str, problems: &[String]) {
+        let label = store::pretty(name);
+        let notice = match problems {
+            [] => Notice {
+                status: Status::Pass,
+                text: t("%s is in use", &[&label]),
+            },
+            _ => Notice {
+                status: Status::Warn,
+                text: t("%s is in use, but %s", &[&label, &problems.join("; ")]),
+            },
+        };
+        self.notice = Some(notice.clone());
+        if self.shelf.login == Some(true) {
+            self.applied = Some(notice);
+            self.paint_login(true);
+        }
+    }
+
+    pub fn painted(&mut self, on: bool) {
+        if let Some(applied) = self.applied.take() {
+            let more = t("The login screen has its colours too", &[]);
+            return self.say(applied.status, format!("{}. {more}", applied.text));
+        }
+        let text = match on {
+            true => "The login screen has your theme's colours, and follows it from now on",
+            false => "The login screen has its own colours again",
+        };
+        self.say(Status::Pass, t(text, &[]));
+    }
+
+    pub fn not_painted(&mut self, why: String) {
+        self.failed(why);
+    }
+}

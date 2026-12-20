@@ -1,6 +1,7 @@
 mod apps;
 mod chromium;
 pub mod contrast;
+pub mod desk;
 pub mod draft;
 pub mod fields;
 mod firefox;
@@ -10,6 +11,7 @@ mod jsonc;
 mod kde;
 mod legacy;
 pub mod login;
+mod making;
 pub mod model;
 pub mod own;
 pub mod pack;
