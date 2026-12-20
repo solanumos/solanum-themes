@@ -1,3 +1,5 @@
+use solanum_common::words::t;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Colour,
@@ -189,4 +191,18 @@ pub const FIELDS: [Field; 34] = [
 
 pub fn find(key: &str) -> Option<&'static Field> {
     FIELDS.iter().find(|field| field.key == key)
+}
+
+impl Field {
+    pub fn option(&self, value: &str) -> String {
+        let label = match (self.kind, value) {
+            (Kind::Mode, "dark") => "Dark",
+            (Kind::Mode, _) => "Light",
+            (Kind::Contrast, "") => "Off",
+            (Kind::Contrast, _) => "On",
+            (Kind::Icons | Kind::Cursor, "") => "Leave yours",
+            _ => return value.to_string(),
+        };
+        t(label, &[])
+    }
 }

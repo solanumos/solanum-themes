@@ -141,9 +141,13 @@ impl Draft {
         let Some(before) = self.change(key, text)? else {
             return Ok(());
         };
-        let again = |step: &Vec<Before>| step.len() == 1 && step[0].0 == before.0;
-        if !self.past.last().is_some_and(again) {
-            self.past.push(vec![before]);
+        match self.past.last().map(Vec::as_slice) {
+            Some([(last, first)]) if *last == before.0 => {
+                if first.as_deref() == self.file.value(key) {
+                    self.past.pop();
+                }
+            }
+            _ => self.past.push(vec![before]),
         }
         Ok(())
     }
