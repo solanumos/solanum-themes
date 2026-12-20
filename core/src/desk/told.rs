@@ -1,6 +1,7 @@
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
+use super::act::sentence;
 use super::{Desk, Notice};
 use crate::making::Making;
 use crate::model::{Done, Told};
@@ -54,6 +55,7 @@ impl Desk {
     }
 
     fn failed(&mut self, why: String) {
+        let why = sentence(&why);
         match self.applied.take() {
             Some(applied) => self.say(Status::Warn, format!("{}. {why}", applied.text)),
             None => self.say(Status::Fail, why),
