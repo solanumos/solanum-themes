@@ -1,4 +1,5 @@
 mode = "dark"
+contrast = "high"
 
 bg = "#000000"
 fg = "#FFFFFF"
