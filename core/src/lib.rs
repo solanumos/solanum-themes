@@ -9,6 +9,7 @@ mod ini;
 pub mod installed;
 mod jsonc;
 mod kde;
+pub mod keys;
 mod legacy;
 pub mod login;
 mod making;

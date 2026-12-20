@@ -1,0 +1,104 @@
+use solanum_common::words::t;
+
+use crate::desk::{Desk, Line};
+use crate::fields::Kind;
+
+pub type Hint = (&'static str, String);
+
+pub const SHEET: [(&str, &str); 18] = [
+    ("Up Down", "Go to the theme or the value above or below"),
+    (
+        "Enter",
+        "Go from a theme to its values, and change the value you're on",
+    ),
+    (
+        "Left Right",
+        "Change a value a little: darker, lighter, smaller, larger, the next one",
+    ),
+    ("#", "Type a colour"),
+    (
+        "Space",
+        "Use the colour that's offered where text is hard to read",
+    ),
+    ("f", "Use every colour that's offered"),
+    (
+        "Delete",
+        "Put a value back as it was, or move a theme of yours to the Trash",
+    ),
+    ("u", "Undo the last change"),
+    ("s", "Save the changes, in a copy of your own where needed"),
+    (
+        "a",
+        "Apply: save the changes, and give every program the theme",
+    ),
+    ("c", "Copy the theme"),
+    ("n", "Make a theme from three colours"),
+    ("e", "Export the theme to a file"),
+    ("i", "Import a theme from a file"),
+    ("l", "Let the login screen follow the theme, or not"),
+    ("/", "Search the themes"),
+    ("Esc", "Go back, then close"),
+    ("?", "Show this sheet"),
+];
+
+fn hint(keys: &'static str, does: &str) -> Hint {
+    (keys, t(does, &[]))
+}
+
+fn both(desk: &Desk) -> Vec<Hint> {
+    let mut hints = Vec::new();
+    if desk.making() {
+        hints.push(hint("s", "make it"));
+    } else {
+        if desk.on().is_some_and(|entry| desk.changes(&entry.name) > 0) {
+            hints.push(hint("s", "save"));
+        }
+        hints.push(hint("a", "apply"));
+    }
+    hints
+}
+
+pub fn themes(desk: &Desk) -> Vec<Hint> {
+    let mut hints = vec![hint("Up Down", "move"), hint("Enter", "change")];
+    hints.extend(both(desk));
+    hints.extend([
+        hint("c", "copy"),
+        hint("n", "new"),
+        hint("e", "export"),
+        hint("i", "import"),
+    ]);
+    if desk.on().is_some_and(|entry| entry.yours) {
+        hints.push(hint("Delete", "to the Trash"));
+    }
+    hints.push(hint("/", "search"));
+    hints
+}
+
+pub fn values(desk: &Desk, line: Option<&Line>) -> Vec<Hint> {
+    let mut hints = vec![hint("Up Down", "move")];
+    let Some(line) = line else {
+        return hints;
+    };
+    let (enter, across) = match line.field.kind {
+        Kind::Colour => ("type", "darker, lighter"),
+        Kind::Size => ("type", "smaller, larger"),
+        Kind::Contrast => ("turn on or off", "turn on or off"),
+        Kind::Mode => ("choose", "change"),
+        Kind::Face | Kind::Icons | Kind::Cursor => ("choose", "the next one"),
+    };
+    hints.extend([hint("Enter", enter), hint("Left Right", across)]);
+    let fix = line.fault.as_ref().and_then(|fault| fault.fix.as_ref());
+    if let Some(fix) = fix {
+        let fix = line.field.option(fix);
+        hints.push(("Space", t("use %s", &[&fix])));
+    }
+    if line.changed {
+        hints.push(hint("Delete", "put back"));
+    }
+    hints.extend(both(desk));
+    hints
+}
+
+pub fn typing() -> Vec<Hint> {
+    vec![hint("Enter", "keep"), hint("Esc", "put back")]
+}
