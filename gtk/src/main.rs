@@ -5,6 +5,7 @@ mod notice;
 mod pane;
 mod preview;
 mod row;
+mod sheet;
 mod side;
 mod swatch;
 mod values;

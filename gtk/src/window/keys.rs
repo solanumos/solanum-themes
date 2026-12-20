@@ -3,11 +3,15 @@ use std::rc::Rc;
 use solanum_common::look::gtk::gdk::{Key, ModifierType};
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, glib};
+use solanum_common::words::t;
 use themes_core::desk::Desk;
 use themes_core::fields::Kind;
+use themes_core::keys::{self, Hint};
 
 use super::Window;
+use crate::label::caption;
 use crate::row::Row;
+use crate::sheet;
 
 const ZONES: usize = 4;
 
@@ -165,6 +169,7 @@ impl Window {
                 self.to_side();
                 self.side.search.grab_focus();
             }
+            Key::question => sheet::open(&self.window),
             Key::Escape => self.leave(),
             _ => return false,
         }
@@ -206,5 +211,36 @@ impl Window {
         }
         let next = |by: usize| if back { now + ZONES - by } else { now + by } % ZONES;
         (1..=ZONES).any(|by| step(next(by)))
+    }
+
+    pub(super) fn hint(&self) {
+        let Ok(desk) = self.desk.try_borrow() else {
+            return;
+        };
+        let mut hints: Vec<Hint> = match self.values.held() {
+            Some(row) if row.typing() => keys::typing(),
+            Some(row) => {
+                let lines = desk.lines();
+                let line = lines.iter().find(|line| line.field == row.field);
+                keys::values(&desk, line)
+            }
+            None if self.side.searching() => keys::searching(),
+            None if self.side.held() => keys::themes(&desk),
+            None => vec![("Enter", t("press", &[]))],
+        };
+        let typing = self
+            .focus()
+            .is_some_and(|focus| focus.is::<gtk::Editable>());
+        if !typing {
+            hints.push(("?", t("keys", &[])));
+            let close = self.side.held() && !desk.making() && desk.query.is_empty();
+            hints.push(("Esc", t(if close { "close" } else { "go back" }, &[])));
+        }
+        self.hints.remove_all();
+        for (caps, word) in &hints {
+            let pair = sheet::caps(caps);
+            pair.append(&caption(word, "hint"));
+            self.hints.append(&pair);
+        }
     }
 }

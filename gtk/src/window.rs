@@ -27,6 +27,7 @@ pub struct Window {
     content: gtk::Box,
     title: gtk::Label,
     help: gtk::Label,
+    hints: gtk::FlowBox,
     side: Rc<Side>,
     values: Values,
     pane: Pane,
@@ -37,6 +38,18 @@ pub struct Window {
     place: Cell<Option<&'static str>>,
     showing: Cell<bool>,
     asking: Cell<bool>,
+}
+
+fn hints() -> gtk::FlowBox {
+    let hints = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .can_focus(false)
+        .max_children_per_line(32)
+        .column_spacing(16)
+        .row_spacing(4)
+        .build();
+    hints.add_css_class("hints");
+    hints
 }
 
 fn heard<T: 'static>(window: &Weak<Window>, act: fn(&Rc<Window>, T)) -> impl Fn(T) + use<T> {
@@ -71,6 +84,7 @@ impl Window {
                 content: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 title: caption("", "title"),
                 help: caption("", "help"),
+                hints: hints(),
                 side: Side::new(heard(own, Window::moved)),
                 values: Values::new(move |key, what| did((key, what))),
                 pane: Pane::new(heard(own, Window::pressed)),
@@ -100,7 +114,8 @@ impl Window {
             self.title.upcast_ref(),
             self.help.upcast_ref(),
             body.upcast_ref(),
-            self.notice.root.upcast_ref::<gtk::Widget>(),
+            self.notice.root.upcast_ref(),
+            self.hints.upcast_ref::<gtk::Widget>(),
         ] {
             self.content.append(part);
         }
@@ -116,6 +131,11 @@ impl Window {
         self.window.connect_close_request(move |_| {
             let stays = window.upgrade().is_some_and(|window| window.stays());
             glib::Propagation::from(stays)
+        });
+        let window = Rc::downgrade(self);
+        self.window.connect_focus_widget_notify(move |_| {
+            let window = window.upgrade();
+            window.iter().for_each(|window| window.hint());
         });
         let window = Rc::downgrade(self);
         self.window.connect_is_active_notify(move |own| {
@@ -186,6 +206,7 @@ impl Window {
             self.notice.show(desk.notice.as_ref());
         }
         self.showing.set(false);
+        self.hint();
         self.ask();
     }
 
