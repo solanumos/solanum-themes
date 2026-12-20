@@ -1,0 +1,15 @@
+list.pages > row label.word {
+  color: var(--fg-2);
+}
+
+list.pages > row:selected label.word {
+  color: inherit;
+}
+
+.preview {
+  border: 1px solid var(--line);
+}
+
+box.content > .preview {
+  margin: 8px 32px 24px;
+}
