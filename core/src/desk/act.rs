@@ -8,7 +8,7 @@ use super::{Desk, Notice};
 use crate::draft::Draft;
 use crate::model::Ask;
 use crate::shelf::Entry;
-use crate::{own, pack, store};
+use crate::{login, own, pack, store};
 
 const TRIES: usize = 100;
 
@@ -230,6 +230,13 @@ impl Desk {
     pub fn follow_login(&mut self, on: bool) {
         if !self.busy() {
             self.paint_login(on);
+        }
+    }
+
+    pub fn turn_login(&mut self) {
+        match self.login() {
+            Some(on) => self.follow_login(!on),
+            None => self.say(Status::Warn, login::elsewhere()),
         }
     }
 

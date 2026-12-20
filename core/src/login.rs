@@ -80,12 +80,16 @@ pub fn remember(on: bool) -> Result<(), String> {
         .map_err(|error| t("follow.conf can't be written: %s", &[&error]))
 }
 
+pub(crate) fn elsewhere() -> String {
+    let text = "The login screen isn't Solanum's, so it can't follow the theme";
+    t(text, &[])
+}
+
 pub fn set(on: bool) -> Result<(), String> {
     if here() {
         paint(on)?;
     } else if on {
-        let text = "The login screen isn't Solanum's, so it can't follow the theme";
-        return Err(t(text, &[]));
+        return Err(elsewhere());
     }
     remember(on)
 }
