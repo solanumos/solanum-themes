@@ -11,6 +11,7 @@ const USAGE: &str = "Usage: solanum-theme set THEME
        solanum-theme make NAME BACKGROUND FOREGROUND ACCENT
        solanum-theme copy THEME NAME [KEY=#RRGGBB...]
        solanum-theme change NAME KEY=#RRGGBB...
+       solanum-theme remove NAME
        solanum-theme palette THEME [KEY=#RRGGBB...]
        solanum-theme palette BACKGROUND FOREGROUND ACCENT
        solanum-theme follow
@@ -32,7 +33,9 @@ profiles unless browsers=no, both in ~/.config/solanum/themes/follow.conf.
 After a switch, follow runs apart, so set doesn't wait for it. Neovim follows
 through LazyVim, or with colorscheme solanum in a config of your own. VS Code
 and VSCodium follow through one extension, Solanum themes, unless you picked a
-theme of your own in them; uninstall the extension and it isn't put back.";
+theme of your own in them; uninstall the extension and it isn't put back.
+
+remove moves a theme of yours to the Trash, unless it's in use.";
 
 fn show(text: &str) -> ExitCode {
     let _ = std::io::stdout().write_all(text.as_bytes());
@@ -150,6 +153,7 @@ fn main() -> ExitCode {
         ["make", name, rest @ ..] if rest.len() == 3 => make(name, rest),
         ["copy", from, name, rest @ ..] => made(own::copy(from, name, rest)),
         ["change", name, rest @ ..] if !rest.is_empty() => change(name, rest),
+        ["remove", name] => made(own::remove(name)),
         ["-h" | "--help"] => show(USAGE),
         _ => {
             eprint!("{USAGE}");

@@ -7,7 +7,7 @@ use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
 use crate::palette::KEYS;
-use crate::store;
+use crate::{store, switch};
 
 pub fn colour(word: &str) -> Option<Colour> {
     Colour::parse(&format!("#{}", word.strip_prefix('#').unwrap_or(word)))
@@ -185,4 +185,19 @@ pub fn change(word: &str, words: &[&str]) -> Result<String, String> {
     let theme = changed(&store::read(&name)?, &changes(words)?)?;
     keep(&name, &theme)?;
     Ok(t("Changed %s", &[&store::pretty(&name)]))
+}
+
+pub fn remove(word: &str) -> Result<String, String> {
+    let name = store::slug(word);
+    let label = store::pretty(&name);
+    if !yours(&name) {
+        return Err(t("%s isn't a theme of your own, so it stays", &[&label]));
+    }
+    if switch::current() == name {
+        return Err(t("%s is in use; set another theme first", &[&label]));
+    }
+    let folder = paths::yours("themes").join(&name);
+    atomic::trash(&folder)
+        .map_err(|error| t("%s can't be moved to the Trash: %s", &[&label, &error]))?;
+    Ok(t("Moved %s to the Trash", &[&label]))
 }
