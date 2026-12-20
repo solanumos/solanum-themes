@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -z "${DPKG_ROOT:-}" ]; then
+  /usr/lib/solanum/themes-helper login-screen >/dev/null || true
+fi
