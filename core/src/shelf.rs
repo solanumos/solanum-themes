@@ -1,5 +1,4 @@
-use std::path::PathBuf;
-
+use solanum_common::paths;
 use solanum_common::theme::Theme;
 
 use crate::{login, own, store, switch};
@@ -37,8 +36,12 @@ impl Entry {
         }
     }
 
-    pub fn place(&self) -> PathBuf {
-        store::folder(&self.name).unwrap_or_default()
+    pub fn place(&self) -> String {
+        let folder = store::folder(&self.name).unwrap_or_default();
+        match folder.strip_prefix(paths::home()) {
+            Ok(rest) => format!("~/{}", rest.display()),
+            Err(_) => folder.display().to_string(),
+        }
     }
 }
 
