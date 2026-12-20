@@ -9,6 +9,7 @@ pub mod installed;
 mod jsonc;
 mod kde;
 mod legacy;
+pub mod login;
 pub mod own;
 pub mod pack;
 pub mod palette;

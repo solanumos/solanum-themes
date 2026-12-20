@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use solanum_common::log;
 use solanum_common::words::t;
-use themes_core::{own, pack, palette, store, switch, systemd};
+use themes_core::{login, own, pack, palette, store, switch, systemd};
 
 const USAGE: &str = "Usage: solanum-theme set THEME
        solanum-theme list
@@ -18,6 +18,7 @@ const USAGE: &str = "Usage: solanum-theme set THEME
        solanum-theme palette THEME [KEY=#RRGGBB...]
        solanum-theme palette BACKGROUND FOREGROUND ACCENT
        solanum-theme follow
+       solanum-theme login-screen [yes|no]
 
 set gives every program the theme's colours; when several switches wait, only
 the last one asked for runs. list names every theme: Solanum's, the ones
@@ -41,7 +42,9 @@ theme of your own in them; uninstall the extension and it isn't put back.
 remove moves a theme of yours to the Trash, unless it's in use. export puts a
 theme's folder in one file, and import takes such a file in as one of yours,
 once it's checked: it holds a theme.toml with good values, pictures and
-nothing that leads out of its folder.";
+nothing that leads out of its folder. login-screen yes gives the login screen
+your theme's colours and faces, now and each time you set a theme, and asks
+for an administrator's password each time; no puts its own back.";
 
 fn show(text: &str) -> ExitCode {
     let _ = std::io::stdout().write_all(text.as_bytes());
@@ -123,10 +126,18 @@ fn waits(text: &str) {
     eprintln!("{text}");
 }
 
+fn login_screen(on: bool) -> ExitCode {
+    match login::set(on) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => failed(&error),
+    }
+}
+
 fn set(word: &str) -> ExitCode {
     match themes_core::set(word, &waits) {
         Ok(problems) => {
-            for problem in problems {
+            let terminal = std::io::stdin().is_terminal();
+            for problem in problems.into_iter().chain(login::after(terminal)) {
                 eprintln!("{problem}");
             }
             ExitCode::SUCCESS
@@ -170,6 +181,9 @@ fn main() -> ExitCode {
         ["list"] => list(),
         ["current"] => current(),
         ["follow"] => follow(),
+        ["login-screen"] => show(if login::follows() { "yes\n" } else { "no\n" }),
+        ["login-screen", "yes"] => login_screen(true),
+        ["login-screen", "no"] => login_screen(false),
         ["palette", rest @ ..] if !rest.is_empty() => palette(rest),
         ["make", name, rest @ ..] if rest.len() == 3 => make(name, rest),
         ["copy", from, name, rest @ ..] => made(own::copy(from, name, rest)),
