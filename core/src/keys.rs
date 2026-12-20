@@ -71,9 +71,9 @@ pub fn themes(desk: &Desk) -> Vec<Hint> {
 }
 
 pub fn values(desk: &Desk, line: Option<&Line>) -> Vec<Hint> {
-    let mut hints = vec![hint("Up Down", "move")];
+    let moves = hint("Up Down", "move");
     let Some(line) = line else {
-        return hints;
+        return vec![moves];
     };
     let (enter, across) = match line.field.kind {
         Kind::Colour => ("type", "darker, lighter"),
@@ -82,16 +82,17 @@ pub fn values(desk: &Desk, line: Option<&Line>) -> Vec<Hint> {
         Kind::Mode => ("choose", "change"),
         Kind::Face | Kind::Icons | Kind::Cursor => ("choose", "the next one"),
     };
-    hints.extend([hint("Enter", enter), hint("Left Right", across)]);
+    let mut hints = vec![hint("Enter", enter)];
     let fix = line.fault.as_ref().and_then(|fault| fault.fix.as_ref());
     if let Some(fix) = fix {
         let fix = line.field.option(fix);
         hints.push(("Space", t("use %s", &[&fix])));
     }
+    hints.extend(both(desk));
     if line.changed {
         hints.push(hint("Delete", "put back"));
     }
-    hints.extend(both(desk));
+    hints.extend([hint("Left Right", across), moves]);
     hints
 }
 
