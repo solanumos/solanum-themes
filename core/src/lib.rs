@@ -1,5 +1,6 @@
 mod apps;
 mod chromium;
+pub mod contrast;
 pub mod fields;
 mod firefox;
 mod ini;
