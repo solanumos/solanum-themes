@@ -1,0 +1,55 @@
+list.pages > row label.word {
+  color: var(--fg-2);
+}
+
+list.pages > row:selected label.word {
+  color: inherit;
+}
+
+box.foot {
+  padding: 16px;
+  box-shadow: inset 0 1px 0 0 var(--line);
+}
+
+list.values > row {
+  padding: 8px 16px;
+}
+
+list.values > label.heading {
+  padding: 24px 16px 8px;
+}
+
+.swatch {
+  border: 1px solid var(--soft);
+}
+
+.preview {
+  border: 1px solid var(--line);
+}
+
+box.pane {
+  padding: 8px 32px 24px 16px;
+}
+
+.narrow box.pane {
+  padding: 8px 16px 24px;
+}
+
+box.pane label.label {
+  font-weight: 600;
+}
+
+box.notice {
+  padding: 8px 32px;
+  background-color: var(--raise);
+  box-shadow: inset 0 1px 0 0 var(--line);
+}
+
+box.notice.inverted {
+  background-color: var(--fg);
+}
+
+list.values entry {
+  font-family: "{{ code }}", monospace;
+  font-size: {{ code-size }}px;
+}

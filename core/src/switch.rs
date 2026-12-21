@@ -13,18 +13,18 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::{apps, reload, slow, store, systemd, toolkits};
+use crate::{apps, pointer, reload, slow, store, systemd, toolkits};
 
 const MOST: u64 = 1 << 20;
 const DEFAULT: &str = "solanum-dark";
 const WAIT: u64 = 60;
 const WALLPAPER: u64 = 30;
 
-pub fn state() -> PathBuf {
+pub(crate) fn state() -> PathBuf {
     paths::state().join("themes")
 }
 
-pub fn link() -> PathBuf {
+pub(crate) fn link() -> PathBuf {
     paths::state().join("theme")
 }
 
@@ -39,7 +39,7 @@ fn pending() -> Option<String> {
         .filter(|name| store::valid(name))
 }
 
-pub fn want() -> io::Result<String> {
+pub(crate) fn want() -> io::Result<String> {
     fs::create_dir_all(state())?;
     let pid = std::process::id();
     let unique = RandomState::new().hash_one(pid);
@@ -52,13 +52,13 @@ fn asker(text: &str) -> Option<libc::pid_t> {
     text.trim().split_once('.')?.0.parse().ok()
 }
 
-pub fn alive(pid: libc::pid_t) -> bool {
+pub(crate) fn alive(pid: libc::pid_t) -> bool {
     pid > 0
         && (unsafe { libc::kill(pid, 0) } == 0
             || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM))
 }
 
-pub fn overtaken(token: &str) -> bool {
+pub(crate) fn overtaken(token: &str) -> bool {
     let read = |name: &str| {
         atomic::read_text(&mark(name), 256)
             .ok()
@@ -70,7 +70,7 @@ pub fn overtaken(token: &str) -> bool {
     asker(&wanted).is_some_and(alive) || read(".done").is_some_and(|done| done == wanted)
 }
 
-pub fn done(token: &str) {
+pub(crate) fn done(token: &str) {
     let _ = atomic::write(&mark(".done"), token.as_bytes());
 }
 
@@ -82,7 +82,7 @@ pub fn current() -> String {
         .unwrap_or_else(|| DEFAULT.to_string())
 }
 
-pub fn lock() -> io::Result<File> {
+pub(crate) fn lock(waits: &dyn Fn(&str)) -> io::Result<File> {
     fs::create_dir_all(state())?;
     let file = File::options()
         .create(true)
@@ -104,7 +104,7 @@ pub fn lock() -> io::Result<File> {
             return Err(io::Error::new(io::ErrorKind::TimedOut, text));
         }
         if waited >= 1 && !said {
-            eprintln!("{}", t("Waiting for another switch to finish", &[]));
+            waits(&t("Waiting for another switch to finish", &[]));
             said = true;
         }
         thread::sleep(Duration::from_millis(50));
@@ -288,7 +288,7 @@ fn wallpaper(into: &Path, name: &str) -> Vec<String> {
     }
 }
 
-pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
+pub(crate) fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     atomic::write(&mark(".pending"), format!("{name}\n").as_bytes())
         .map_err(|error| t("the switch can't be marked: %s", &[&error]))?;
     let before = shown();
@@ -316,7 +316,9 @@ pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     fs::write(into.join("themes/name"), format!("{name}\n")).map_err(failed)?;
     fs::write(into.join("themes/filled"), filled).map_err(failed)?;
     problems.extend(wallpaper(&into, name));
+    pointer::into(&into, theme).map_err(failed)?;
     settle(&into).map_err(failed)?;
+    let pointed = before.is_some_and(|before| pointer::had(&state().join(before.to_string())));
     let target = Path::new("themes").join(number.to_string());
     atomic::link(&target, &link())
         .map_err(|error| t("the theme link can't change: %s", &[&error]))?;
@@ -325,6 +327,7 @@ pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
         problems.extend(reload::all());
         problems.extend(followed.join().unwrap_or_default());
     });
+    problems.extend(pointer::follow(theme, pointed));
     for old in numbers() {
         if old != number && Some(old) != before {
             let _ = fs::remove_dir_all(state().join(old.to_string()));
@@ -334,7 +337,7 @@ pub fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     Ok(problems)
 }
 
-pub fn follow() -> Result<Vec<String>, String> {
+pub(crate) fn follow() -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
     if let Some(name) = pending() {
         match store::load(&name) {
