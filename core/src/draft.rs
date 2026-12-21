@@ -38,8 +38,13 @@ fn size(text: &str) -> Option<String> {
 
 fn name(key: &str, text: &str) -> Result<String, String> {
     let text = text.trim();
-    let plain = !text.starts_with('.')
-        && text.len() <= LONGEST
+    if text.starts_with(|letter: char| !letter.is_ascii_alphanumeric()) {
+        return Err(t(
+            "%s can't be in a theme: a name starts with a letter or a digit",
+            &[&text],
+        ));
+    }
+    let plain = text.len() <= LONGEST
         && Colour::parse(text).is_none()
         && store::wrong(&Theme::default(), key, text).is_none();
     if plain {
