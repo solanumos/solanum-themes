@@ -31,10 +31,6 @@ list.values > label.heading {
   border: 1px solid var(--soft);
 }
 
-.preview {
-  border: 1px solid var(--line);
-}
-
 box.pane {
   padding: 8px 32px 24px 16px;
 }

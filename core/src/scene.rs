@@ -9,14 +9,6 @@ pub struct Rect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Face {
-    Display,
-    Title,
-    Body,
-    Code,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     Start,
     Middle,
@@ -28,12 +20,10 @@ pub enum Shape {
     Fill(Rect, &'static str),
     Edge(Rect, &'static str),
     Dither(Rect, &'static str),
-    Rule(Rect, &'static str),
     Words {
         at: Rect,
         place: Place,
         text: String,
-        face: Face,
         ink: &'static str,
     },
 }
@@ -70,19 +60,18 @@ impl Rect {
 struct Scene(Vec<Shape>);
 
 impl Scene {
-    fn words(&mut self, at: Rect, place: Place, face: Face, ink: &'static str, text: &str) {
+    fn words(&mut self, at: Rect, place: Place, ink: &'static str, text: &str) {
         let text = text.to_string();
         self.0.push(Shape::Words {
             at,
             place,
             text,
-            face,
             ink,
         });
     }
 
-    fn text(&mut self, at: Rect, face: Face, ink: &'static str, text: &str) {
-        self.words(at, Place::Start, face, ink, &t(text, &[]));
+    fn text(&mut self, at: Rect, ink: &'static str, text: &str) {
+        self.words(at, Place::Start, ink, &t(text, &[]));
     }
 
     fn window(&mut self, at: Rect, edge: &'static str, fill: &'static str) -> Rect {
@@ -93,16 +82,15 @@ impl Scene {
 
     fn bar(&mut self, at: Rect) {
         self.0.push(Shape::Fill(at, "raise"));
-        self.0.push(Shape::Rule(at, "line"));
         self.0.push(Shape::Fill(rect(at.x, at.y, 3, 1), "fg"));
         for (place, ink) in ["bg", "fg-2", "fg-2"].into_iter().enumerate() {
             let here = rect(at.x + 3 * place as i32, at.y, 3, 1);
             let name = (place + 1).to_string();
-            self.words(here, Place::Middle, Face::Display, ink, &name);
+            self.words(here, Place::Middle, ink, &name);
         }
-        self.words(at, Place::Middle, Face::Display, "fg", "14:30");
+        self.words(at, Place::Middle, "fg", "14:30");
         let end = rect(at.x, at.y, at.wide - 1, 1);
-        self.words(end, Place::End, Face::Display, "fg", "80%");
+        self.words(end, Place::End, "fg", "80%");
     }
 
     fn sidebar(&mut self, at: Rect) {
@@ -117,12 +105,7 @@ impl Scene {
                 self.0.push(Shape::Fill(here, "accent"));
             }
             let ink = if picked { "bg" } else { "fg" };
-            self.text(
-                rect(here.x + 1, here.y, here.wide - 1, 1),
-                Face::Body,
-                ink,
-                name,
-            );
+            self.text(rect(here.x + 1, here.y, here.wide - 1, 1), ink, name);
         }
     }
 
@@ -132,23 +115,22 @@ impl Scene {
             self.sidebar(rect(at.x, at.y, SIDE, at.high));
             at = rect(at.x + SIDE + 1, at.y, at.wide - SIDE - 1, at.high);
         }
-        self.text(at.row(0), Face::Title, "fg", "Look");
-        self.text(at.row(2), Face::Body, "fg-2", "Quiet text");
+        self.text(at.row(0), "fg", "Look");
+        self.text(at.row(2), "fg-2", "Quiet text");
         for (row, name) in [(4, "Theme"), (6, "Fonts"), (7, "Icons")] {
-            self.0.push(Shape::Rule(at.row(row), "line"));
-            self.text(at.row(row), Face::Body, "fg", name);
+            self.text(at.row(row), "fg", name);
         }
         self.0.push(Shape::Fill(at.row(5), "accent"));
-        self.text(at.row(5), Face::Body, "bg", "Wallpaper");
+        self.text(at.row(5), "bg", "Wallpaper");
         let off = rect(at.x + at.wide - 4, at.y + 7, 4, 1);
         self.0.push(Shape::Fill(off, "dim"));
         let word = t("Off", &[]);
-        self.words(off, Place::Middle, Face::Display, "fg-2", &word);
+        self.words(off, Place::Middle, "fg-2", &word);
         if at.high > 9 {
             let button = rect(at.x, at.y + 9, at.wide.min(9), 1);
             self.0.push(Shape::Fill(button, "fg"));
             let word = t("Apply", &[]).to_uppercase();
-            self.words(button, Place::Middle, Face::Display, "bg", &word);
+            self.words(button, Place::Middle, "bg", &word);
         }
     }
 
@@ -157,15 +139,15 @@ impl Scene {
         let last = at.high - 1;
         let words = "What you read looks like this";
         if at.high > 5 {
-            self.text(at.row(last - 2), Face::Body, "fg-2", "From a friend");
+            self.text(at.row(last - 2), "fg-2", "From a friend");
         }
-        self.text(at.row(last - 1), Face::Body, "fg", words);
-        self.text(at.row(last), Face::Body, "accent", "A link to follow");
+        self.text(at.row(last - 1), "fg", words);
+        self.text(at.row(last), "accent", "A link to follow");
     }
 
     fn terminal(&mut self, at: Rect) {
         let at = self.window(at, "line", "bg");
-        self.words(at.row(0), Place::Start, Face::Code, "fg", "$ ls");
+        self.words(at.row(0), Place::Start, "fg", "$ ls");
         let names = [
             ("color4", "docs"),
             ("color2", "run"),
@@ -176,7 +158,7 @@ impl Scene {
         for (ink, name) in names {
             let wide = name.len() as i32;
             let here = rect(x, at.y + 1, wide, 1);
-            self.words(here, Place::Start, Face::Code, ink, name);
+            self.words(here, Place::Start, ink, name);
             x += wide + 1;
         }
         let wide = (at.wide / 8).min(3);
@@ -189,8 +171,8 @@ impl Scene {
 
     fn notice(&mut self, at: Rect) {
         let at = self.window(at, "fg", "raise");
-        self.text(at.row(0), Face::Body, "fg", "Updates are in");
-        self.text(at.row(1), Face::Body, "fg-2", "37 packages");
+        self.text(at.row(0), "fg", "Updates are in");
+        self.text(at.row(1), "fg-2", "37 packages");
     }
 }
 

@@ -154,7 +154,10 @@ impl Window {
             let scaled = window.clone();
             surface.connect_scale_notify(move |_| {
                 let window = scaled.upgrade();
-                window.iter().for_each(|window| window.side.scaled());
+                window.iter().for_each(|window| {
+                    window.side.scaled();
+                    window.pane.scaled();
+                });
             });
             let window = window.clone();
             surface.connect_layout(move |_, wide, _| {

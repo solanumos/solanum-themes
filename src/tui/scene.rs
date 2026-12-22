@@ -83,9 +83,7 @@ impl Pen<'_> {
                 place,
                 text,
                 ink,
-                ..
             } => self.words(*at, *place, text, ink),
-            Shape::Rule(..) => {}
         }
     }
 }

@@ -178,7 +178,10 @@ impl Pane {
 
     pub fn turn(&self, narrow: bool) {
         let (wide, high) = if narrow { TIGHT } else { ROOMY };
-        self.preview.area.set_content_width(wide);
-        self.preview.area.set_content_height(high);
+        self.preview.turn(wide, high);
+    }
+
+    pub fn scaled(&self) {
+        self.preview.scaled();
     }
 }
