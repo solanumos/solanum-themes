@@ -185,7 +185,7 @@ impl Window {
         };
         self.window.set_focus_visible(true);
         let focus = self.focus();
-        let (pane, foot) = (&self.pane.root, &self.side.foot);
+        let (pane, foot) = (self.pane.slide.widget(), &self.side.foot);
         let within =
             |part: &gtk::Widget| focus.as_ref().is_some_and(|focus| focus.is_ancestor(part));
         let now = match () {

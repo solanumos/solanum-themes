@@ -1,10 +1,10 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use solanum_common::look::Mark;
 use solanum_common::look::gtk;
 use solanum_common::look::gtk::pango;
 use solanum_common::look::gtk::prelude::*;
+use solanum_common::look::{Mark, Slide};
 use solanum_common::status::Status;
 use solanum_common::words::t;
 use themes_core::desk::{Desk, Line};
@@ -34,7 +34,7 @@ pub enum Press {
 type Heard = Rc<dyn Fn(Press)>;
 
 pub struct Pane {
-    pub root: gtk::ScrolledWindow,
+    pub slide: Slide,
     tile: Tile,
     title: gtk::Label,
     state: gtk::Label,
@@ -160,14 +160,8 @@ impl Pane {
         parts.append(&faults);
         parts.append(&buttons);
         parts.append(&remove);
-        let root = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .overlay_scrolling(false)
-            .hexpand(false)
-            .child(&parts)
-            .build();
         Pane {
-            root,
+            slide: Slide::new(&parts),
             tile,
             title,
             state,

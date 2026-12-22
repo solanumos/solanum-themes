@@ -95,9 +95,10 @@ impl Window {
 
     fn lay_out(&self) {
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        body.add_css_class("sides");
         body.set_vexpand(true);
-        body.append(&self.values.root);
-        body.append(&self.pane.root);
+        body.append(self.values.slide.widget());
+        body.append(self.pane.slide.widget());
         self.content.add_css_class("content");
         self.content.set_hexpand(true);
         for part in [

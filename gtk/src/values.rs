@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, glib};
+use solanum_common::look::{Slide, Stops};
 use solanum_common::words::t;
 use themes_core::desk::Desk;
 use themes_core::fields::{FIELDS, Field};
@@ -12,7 +13,7 @@ use crate::row::{Did, Row};
 const FAR: i32 = 10;
 
 pub struct Values {
-    pub root: gtk::ScrolledWindow,
+    pub slide: Slide,
     list: gtk::ListBox,
     rows: Vec<Rc<Row>>,
 }
@@ -20,6 +21,24 @@ pub struct Values {
 fn section(row: &gtk::ListBoxRow) -> Option<&'static Field> {
     let at = usize::try_from(row.index()).ok()?;
     FIELDS.get(at)
+}
+
+fn stops(slide: &Slide, list: &gtk::ListBox) -> Stops {
+    let rows = (0..).map_while(|at| list.row_at_index(at));
+    let rows: Vec<gtk::ListBoxRow> = rows.filter(|row| row.get_visible()).collect();
+    let within = gtk::StateFlags::FOCUS_WITHIN;
+    let held = rows.iter().find(|row| row.state_flags().contains(within));
+    let held = held.and_then(|row| slide.span(row));
+    let parts = rows
+        .into_iter()
+        .flat_map(|row| [row.header(), Some(row.upcast())]);
+    let at = parts
+        .flatten()
+        .filter_map(|part| Some(slide.span(&part)?.0));
+    Stops {
+        at: at.collect(),
+        held,
+    }
 }
 
 impl Values {
@@ -48,14 +67,14 @@ impl Values {
                 row.activate();
             }
         });
-        let root = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .overlay_scrolling(false)
-            .hexpand(true)
-            .vexpand(true)
-            .child(&list)
-            .build();
-        Values { root, list, rows }
+        let slide = Slide::new(&list);
+        slide.widget().set_hexpand(true);
+        let own = list.downgrade();
+        slide.stop_at(move |slide| {
+            let list = own.upgrade();
+            list.map_or_else(Stops::default, |list| stops(slide, &list))
+        });
+        Values { slide, list, rows }
     }
 
     pub fn show(&self, desk: &Desk) {
@@ -69,7 +88,7 @@ impl Values {
                 row.show(line, desk.options(row.field.key));
             }
         }
-        self.root.set_visible(!lines.is_empty());
+        self.slide.widget().set_visible(!lines.is_empty());
     }
 
     fn focus(&self) -> Option<gtk::Widget> {
@@ -100,17 +119,22 @@ impl Values {
         let now = rows.iter().position(|row| Some(row.field.key) == held);
         let now = now.and_then(|now| i32::try_from(now).ok()).unwrap_or(0);
         let next = now.saturating_add(by).clamp(0, last.max(0));
-        if let Some(row) = rows.get(next as usize) {
-            self.reach(row);
-        }
+        self.reach(&rows, next as usize);
     }
 
-    fn reach(&self, row: &Row) {
+    fn reach(&self, rows: &[&Rc<Row>], at: usize) {
+        let Some(row) = rows.get(at) else {
+            return;
+        };
         row.root.grab_focus();
-        let first = self.visible().first().map(|first| first.field.key);
-        if first == Some(row.field.key) {
-            self.root.vadjustment().set_value(0.0);
-        }
+        let span = |at: usize| self.slide.span(&rows.get(at)?.root);
+        let Some(own) = span(at) else {
+            return;
+        };
+        let before = at.checked_sub(1).and_then(span);
+        let top = before.map_or(0.0, |(top, _)| top);
+        let end = span(at + 1).map_or(f64::MAX, |(_, end)| end);
+        self.slide.see((top, end), own);
     }
 
     pub fn far(&self, down: bool) {
@@ -119,12 +143,9 @@ impl Values {
 
     pub fn enter(&self, key: Option<&str>) -> bool {
         let rows = self.visible();
-        let wanted = rows.iter().find(|row| Some(row.field.key) == key);
-        let row = wanted.or(rows.first()).copied();
-        if let Some(row) = row {
-            self.reach(row);
-        }
-        row.is_some()
+        let wanted = rows.iter().position(|row| Some(row.field.key) == key);
+        self.reach(&rows, wanted.unwrap_or(0));
+        !rows.is_empty()
     }
 
     pub fn refresh_heads(&self) {
