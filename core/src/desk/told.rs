@@ -45,6 +45,12 @@ impl Desk {
 
     fn rest(&mut self) {
         self.working = self.working.saturating_sub(1);
+        if self.working == 0 {
+            self.setting = None;
+            if let Some(next) = self.next.take() {
+                return self.set_in(&next);
+            }
+        }
         let failed = |notice: &Notice| notice.status == Status::Fail;
         if self.notice.as_ref().is_some_and(failed) {
             self.leaving = false;

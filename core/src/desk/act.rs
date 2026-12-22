@@ -139,10 +139,13 @@ impl Desk {
     }
 
     pub fn apply(&mut self) {
-        let Some(entry) = self.usable().filter(|_| !self.busy()) else {
+        let Some(entry) = self.usable() else {
             return;
         };
         let changed = self.changes(&entry.name) > 0;
+        if (changed || self.setting.is_none()) && self.busy() {
+            return;
+        }
         if changed && !entry.yours {
             return self.name(&entry, true);
         }
@@ -155,7 +158,13 @@ impl Desk {
 
     pub(super) fn set_in(&mut self, name: &str) {
         let doing = t("Setting %s", &[&store::pretty(name)]);
-        self.work(doing, Ask::Apply(name.to_string()));
+        let name = name.to_string();
+        if let Some(setting) = &self.setting {
+            self.next = Some(name).filter(|name| name != setting);
+            return self.say(Status::Running, doing);
+        }
+        self.setting = Some(name.clone());
+        self.work(doing, Ask::Apply(name));
     }
 
     fn put(&mut self, entry: &Entry) {
