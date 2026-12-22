@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::io;
@@ -86,29 +87,44 @@ fn icons(theme: &Theme) -> Option<&str> {
     theme.value("icons").filter(|name| installed::icons(name))
 }
 
+fn interface() -> HashMap<String, String> {
+    let listed = Limit::secs(3).capture("gsettings", &["list-recursively", INTERFACE]);
+    let listed = listed.ok().filter(|output| output.ok());
+    let text = listed.map(|output| output.text()).unwrap_or_default();
+    let pair = |line: &str| {
+        let (_, rest) = line.split_once(' ')?;
+        let (key, value) = rest.split_once(' ')?;
+        Some((key.to_string(), value.trim().to_string()))
+    };
+    text.lines().filter_map(pair).collect()
+}
+
 fn gtk(theme: &Theme) -> Vec<String> {
     let dark = theme.value("mode") == Some("dark");
     let mut problems = Vec::new();
     problems.extend(linked("gtk3.css", &config().join("gtk-3.0/gtk.css")));
     problems.extend(linked("gtk4.css", &config().join("gtk-4.0/gtk.css")));
+    let now = interface();
+    let mut set = |key: &str, value: &str| {
+        if now.get(key).is_none_or(|now| *now != format!("'{value}'")) {
+            problems.extend(gsettings(&["set", INTERFACE, key, value]));
+        }
+    };
     let scheme = if dark { "prefer-dark" } else { "prefer-light" };
     let base = if dark { "Adwaita-dark" } else { "Adwaita" };
-    problems.extend(gsettings(&["set", INTERFACE, "color-scheme", scheme]));
-    if adwaita() {
-        problems.extend(gsettings(&["set", INTERFACE, "gtk-theme", base]));
+    set("color-scheme", scheme);
+    if adwaita(&now) {
+        set("gtk-theme", base);
     }
     if let Some(name) = icons(theme) {
-        problems.extend(gsettings(&["set", INTERFACE, "icon-theme", name]));
+        set("icon-theme", name);
     }
     problems
 }
 
-fn adwaita() -> bool {
-    Limit::secs(3)
-        .capture("gsettings", &["get", INTERFACE, "gtk-theme"])
-        .is_ok_and(|output| {
-            output.ok() && matches!(output.text().trim(), "'Adwaita'" | "'Adwaita-dark'" | "''")
-        })
+fn adwaita(now: &HashMap<String, String>) -> bool {
+    now.get("gtk-theme")
+        .is_some_and(|name| matches!(name.as_str(), "'Adwaita'" | "'Adwaita-dark'" | "''"))
 }
 
 fn qt(theme: &Theme) -> Vec<String> {
