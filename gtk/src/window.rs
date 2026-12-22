@@ -4,12 +4,12 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-use solanum_common::log;
 use solanum_common::look::Hints;
 use solanum_common::look::gtk;
-use solanum_common::look::gtk::glib;
 use solanum_common::look::gtk::prelude::*;
+use solanum_common::look::gtk::{gio, glib};
 use solanum_common::words::t;
+use solanum_common::{log, paths};
 use themes_core::desk::{Desk, Leaves};
 use themes_core::model::Told;
 
@@ -32,6 +32,7 @@ const AROUND: (f64, f64) = (184.0, 171.0);
 const DOTS: f64 = 96.0 * 1024.0;
 const DOT: i32 = 8;
 const SOON: Duration = Duration::from_millis(300);
+const SETTLE: Duration = Duration::from_millis(100);
 
 pub struct Window {
     window: gtk::ApplicationWindow,
@@ -52,6 +53,7 @@ pub struct Window {
     away: Cell<bool>,
     across: Cell<usize>,
     size: Cell<(i32, i32)>,
+    watched: OnceCell<gio::FileMonitor>,
 }
 
 fn heard<T: 'static>(window: &Weak<Window>, act: fn(&Rc<Window>, T)) -> impl Fn(T) + use<T> {
@@ -98,9 +100,11 @@ impl Window {
             away: Cell::new(false),
             across: Cell::new(MOST),
             size: Cell::new((WIDE, HIGH)),
+            watched: OnceCell::new(),
         });
         window.lay_out();
         window.listen();
+        window.watch();
         window.catch(true);
         Some(window)
     }
@@ -194,6 +198,30 @@ impl Window {
             });
         });
         self.listen_to_keys();
+    }
+
+    fn watch(self: &Rc<Self>) {
+        let state = gio::File::for_path(paths::state());
+        let flags = gio::FileMonitorFlags::WATCH_MOVES;
+        let Ok(watched) = state.monitor_directory(flags, gio::Cancellable::NONE) else {
+            return;
+        };
+        let theme = |file: &gio::File| file.basename().is_some_and(|name| name.ends_with("theme"));
+        let (window, waiting) = (Rc::downgrade(self), Rc::new(Cell::new(false)));
+        watched.connect_changed(move |_, file, other, _| {
+            if !(theme(file) || other.is_some_and(theme)) || waiting.replace(true) {
+                return;
+            }
+            let (window, waiting) = (window.clone(), waiting.clone());
+            glib::timeout_add_local_once(SETTLE, move || {
+                waiting.set(false);
+                let window = window.upgrade();
+                window
+                    .iter()
+                    .for_each(|window| window.desk.borrow().look_again());
+            });
+        });
+        self.watched.get_or_init(|| watched);
     }
 
     fn turn(self: &Rc<Self>, wide: i32, high: i32) {
