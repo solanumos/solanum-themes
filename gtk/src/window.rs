@@ -14,11 +14,13 @@ use themes_core::desk::{Desk, Leaves};
 use themes_core::model::Told;
 
 use crate::ask::{Answer, ask};
+use crate::columns::{self, MOST};
+use crate::list::later;
 use crate::notice::Notice;
 use crate::pane::{self, Pane, Press};
 use crate::row::Did;
 use crate::side::{Moved, Side};
-use crate::values::{self, Values};
+use crate::values::Values;
 
 const WIDE: i32 = 1180;
 const HIGH: i32 = 720;
@@ -35,7 +37,7 @@ pub struct Window {
     window: gtk::ApplicationWindow,
     left: gtk::Box,
     hints: Hints,
-    side: Rc<Side>,
+    side: Side,
     values: OnceCell<Values>,
     pane: Pane,
     notice: Notice,
@@ -47,7 +49,7 @@ pub struct Window {
     showing: Cell<bool>,
     asking: Cell<bool>,
     away: Cell<bool>,
-    narrow: Cell<bool>,
+    across: Cell<usize>,
     size: Cell<(i32, i32)>,
 }
 
@@ -92,7 +94,7 @@ impl Window {
             showing: Cell::new(false),
             asking: Cell::new(false),
             away: Cell::new(false),
-            narrow: Cell::new(false),
+            across: Cell::new(MOST),
             size: Cell::new((WIDE, HIGH)),
         });
         window.lay_out();
@@ -135,7 +137,7 @@ impl Window {
                     window.choose();
                 }
             });
-            values.turn(self.narrow.get());
+            values.turn(self.across.get());
             values.root.set_visible(false);
             self.left.append(&values.root);
             values
@@ -167,7 +169,7 @@ impl Window {
             let scaled = window.clone();
             surface.connect_scale_notify(move |_| {
                 scaled.upgrade().iter().for_each(|window| {
-                    window.side.scaled();
+                    window.side.list.scaled();
                     window.pane.scaled();
                 });
             });
@@ -192,16 +194,31 @@ impl Window {
     }
 
     fn turn(self: &Rc<Self>, wide: i32, high: i32) {
-        self.size.set((wide, high));
-        let narrow = wide < values::WIDE + PANE;
-        if self.narrow.replace(narrow) != narrow {
-            self.class("narrow", narrow);
+        if self.size.replace((wide, high)) != (wide, high) {
+            let window = Rc::downgrade(self);
+            later(&self.left, move || {
+                window.upgrade().iter().for_each(|window| window.in_sight());
+            });
+        }
+        let fits = |across: &usize| columns::side(*across) + PANE <= wide;
+        let across = (1..=MOST).rev().find(fits).unwrap_or(1);
+        if self.across.replace(across) != across {
+            self.class("narrow", across == 1);
+            self.side.turn(across);
             if let Some(values) = self.values.get() {
-                values.turn(narrow);
+                values.turn(across);
             }
             self.refresh();
         }
         self.fit();
+    }
+
+    fn in_sight(self: &Rc<Self>) {
+        if self.changing.get() {
+            self.values().keep();
+        } else {
+            self.side.list.reveal(false);
+        }
     }
 
     fn fit(&self) {
@@ -251,7 +268,7 @@ impl Window {
         self.desk.borrow_mut().leave_new();
         self.part(false);
         self.refresh();
-        self.side.enter();
+        self.side.list.enter();
     }
 
     fn change(self: &Rc<Self>) {
@@ -277,7 +294,7 @@ impl Window {
         if let Some(name) = &name {
             self.part(false);
             self.act(|desk| desk.go(name));
-            self.side.enter();
+            self.side.list.enter();
         }
         self.wanted.replace(name);
         self.window.present();
@@ -302,7 +319,7 @@ impl Window {
             self.refresh();
         }
         if shelf && !self.entered.replace(true) {
-            self.side.enter();
+            self.side.list.enter();
             self.ready();
         }
         let (over, leaving) = {
@@ -359,7 +376,7 @@ impl Window {
     fn settle(self: &Rc<Self>) -> bool {
         match self.changing.get() {
             true => self.values().enter(None),
-            false => self.side.enter(),
+            false => self.side.list.enter(),
         }
     }
 
@@ -419,8 +436,6 @@ impl Window {
     fn moved(self: &Rc<Self>, moved: Moved) {
         match moved {
             Moved::Picked(name) => self.act(|desk| desk.go(&name)),
-            Moved::Entered => {}
-            Moved::Leave => self.leave(),
             Moved::Searched(text) => self.act(|desk| desk.query = text),
             Moved::New => {
                 self.desk.borrow_mut().start_new();
@@ -481,7 +496,7 @@ impl Window {
             self.window.close();
         } else {
             self.side.search.set_text("");
-            self.side.enter();
+            self.side.list.enter();
         }
     }
 }

@@ -3,21 +3,13 @@
   border-right: 1px solid var(--line);
 }
 
-list.pages > row {
-  padding: 4px 16px;
+.side > entry {
+  min-height: 24px;
+  margin: 16px;
 }
 
-list.pages > row label.word {
-  color: var(--fg-2);
-}
-
-list.pages:focus-within > row:selected label.word {
-  color: inherit;
-}
-
-box.foot {
-  padding: 16px;
-  box-shadow: inset 0 1px 0 0 var(--line);
+.side > label.help {
+  margin: 0 16px;
 }
 
 .sides undershoot.bottom {
@@ -26,6 +18,52 @@ box.foot {
 
 .narrow .side scrollbar.edge:not(.moving):not(:hover) {
   opacity: 0;
+}
+
+.themes > label.heading {
+  min-height: 16px;
+  padding: 8px 16px 4px;
+}
+
+.themes > row {
+  min-height: 40px;
+  padding: 4px 4px 4px 16px;
+}
+
+.themes > row:hover {
+  background-color: var(--dim);
+}
+
+.themes > row:selected {
+  background-color: var(--dim);
+  box-shadow: inset 4px 0 0 0 var(--accent);
+}
+
+.narrow .themes > row:selected {
+  box-shadow: inset -4px 0 0 0 var(--accent);
+}
+
+.themes > row:focus {
+  background-color: var(--accent);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+.themes > row label.word {
+  color: var(--fg-2);
+}
+
+.themes > row:focus label.word {
+  color: inherit;
+}
+
+.themes > box.more {
+  padding: 8px 15px 16px 16px;
+}
+
+.side > box.foot {
+  padding: 16px;
+  box-shadow: inset 0 1px 0 0 var(--line);
 }
 
 button.flat {

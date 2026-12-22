@@ -112,6 +112,10 @@ impl Desk {
         self.shelf.entries.iter().filter(found).collect()
     }
 
+    pub fn all(&self) -> &[Entry] {
+        &self.shelf.entries
+    }
+
     pub fn current(&self) -> &str {
         &self.shelf.current
     }

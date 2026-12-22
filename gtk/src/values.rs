@@ -8,12 +8,11 @@ use solanum_common::words::t;
 use themes_core::desk::Desk;
 use themes_core::fields::{FIELDS, Field};
 
+use crate::columns::{self, MOST};
 use crate::label::caption;
 use crate::row::{Did, Row};
 
 const FAR: i32 = 10;
-pub const WIDE: i32 = 440;
-const NARROW: i32 = 256;
 
 pub struct Values {
     pub root: gtk::Box,
@@ -103,14 +102,13 @@ impl Values {
             rows,
             place: Cell::new(None),
         };
-        values.turn(false);
+        values.turn(MOST);
         values
     }
 
-    pub fn turn(&self, narrow: bool) {
-        let wide = if narrow { NARROW } else { WIDE };
-        self.root.set_size_request(wide, -1);
-        self.rows.iter().for_each(|row| row.turn(narrow));
+    pub fn turn(&self, across: usize) {
+        self.root.set_size_request(columns::side(across), -1);
+        self.rows.iter().for_each(|row| row.turn(across == 1));
     }
 
     pub fn show(&self, desk: &Desk) {
@@ -190,6 +188,11 @@ impl Values {
         let top = before.map_or(0.0, |(top, _)| top);
         let end = span(at + 1).map_or(f64::MAX, |(_, end)| end);
         self.slide.see((top, end), own);
+    }
+
+    pub fn keep(&self) {
+        let held = self.held().and_then(|row| self.slide.span(&row.root));
+        held.into_iter().for_each(|own| self.slide.see(own, own));
     }
 
     pub fn far(&self, down: bool) {

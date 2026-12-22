@@ -9,6 +9,7 @@ use themes_core::fields::Kind;
 use themes_core::keys::{self, Hint};
 
 use super::Window;
+use crate::list::Way;
 use crate::row::Row;
 use crate::sheet;
 use crate::side::Moved;
@@ -30,6 +31,20 @@ fn across(key: Key) -> Option<i32> {
         Key::Right | Key::KP_Right => Some(1),
         _ => None,
     }
+}
+
+fn way(key: Key) -> Option<Way> {
+    Some(match key {
+        Key::Up | Key::KP_Up => Way::Up,
+        Key::Down | Key::KP_Down => Way::Down,
+        Key::Left | Key::KP_Left => Way::Left,
+        Key::Right | Key::KP_Right => Way::Right,
+        Key::Page_Up | Key::KP_Page_Up => Way::PageUp,
+        Key::Page_Down | Key::KP_Page_Down => Way::PageDown,
+        Key::Home | Key::KP_Home => Way::First,
+        Key::End | Key::KP_End => Way::Last,
+        _ => return None,
+    })
 }
 
 fn enters(key: Key) -> bool {
@@ -78,9 +93,7 @@ impl Window {
         match key {
             Key::Escape => self.leave(),
             _ if pressed && (enters(key) || key == Key::space) => return false,
-            _ if !changing && self.side.searching() => {
-                return down(key) == Some(1) && self.side.enter();
-            }
+            _ if !changing && self.side.searching() => return self.search_key(key),
             _ if changing && self.value_key(key) => {}
             _ if !changing && self.theme_key(key) => {}
             _ => return self.letter(key),
@@ -141,19 +154,25 @@ impl Window {
         true
     }
 
+    fn search_key(self: &Rc<Self>, key: Key) -> bool {
+        if !enters(key) && down(key) != Some(1) {
+            return false;
+        }
+        if !self.side.list.picks() {
+            self.side.list.go(Way::First);
+        }
+        self.side.list.enter()
+    }
+
     fn theme_key(self: &Rc<Self>, key: Key) -> bool {
-        if !self.side.held() {
+        if !self.side.list.held() {
             return false;
         }
         match key {
             _ if enters(key) => self.change(),
-            Key::Page_Up | Key::KP_Page_Up => self.side.far(false),
-            Key::Page_Down | Key::KP_Page_Down => self.side.far(true),
-            Key::Home | Key::KP_Home => self.side.step(i32::MIN),
-            Key::End | Key::KP_End => self.side.step(i32::MAX),
             Key::Delete | Key::KP_Delete => self.act(Desk::remove),
-            _ => match down(key) {
-                Some(by) => self.side.step(by),
+            _ => match way(key) {
+                Some(way) => self.side.list.go(way),
                 None => return false,
             },
         }
@@ -200,7 +219,7 @@ impl Window {
         let within =
             |part: &gtk::Widget| focus.as_ref().is_some_and(|focus| focus.is_ancestor(part));
         let changing = self.changing.get();
-        let (pane, more) = (self.pane.slide.widget(), &self.side.foot);
+        let (pane, more) = (self.pane.slide.widget(), &self.side.more);
         let now = match () {
             _ if within(pane.upcast_ref()) => 1,
             _ if within(more.upcast_ref()) => 2,
@@ -226,7 +245,7 @@ impl Window {
         if !self.changing.get() {
             return match () {
                 _ if self.side.searching() => keys::searching(),
-                _ if self.side.held() => keys::themes(desk),
+                _ if self.side.list.held() => keys::themes(desk),
                 _ => vec![("Enter", t("press", &[]))],
             };
         }

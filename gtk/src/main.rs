@@ -1,8 +1,10 @@
 mod ask;
+mod columns;
 mod even;
 mod front;
 mod grid;
 mod label;
+mod list;
 mod notice;
 mod pane;
 mod preview;
