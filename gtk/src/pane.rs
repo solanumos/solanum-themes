@@ -74,18 +74,17 @@ impl Pane {
         let undo = button("Undo", Press::Undo, &heard);
         let copy = button("Copy", Press::Copy, &heard);
         let export = button("Export", Press::Export, &heard);
-        let remove = button("Remove", Press::Remove, &heard);
+        let remove = button("Move to the Trash", Press::Remove, &heard);
+        remove.set_halign(gtk::Align::Start);
         let buttons = gtk::Grid::builder()
             .column_spacing(8)
             .row_spacing(8)
             .build();
-        let rows = [[&apply, &save, &undo], [&copy, &export, &remove]];
-        for (row, all) in rows.iter().enumerate() {
-            for (column, each) in all.iter().enumerate() {
-                each.set_hexpand(true);
-                buttons.attach(*each, column as i32, row as i32, 1, 1);
-            }
+        for (at, each) in [&undo, &save, &apply, &copy, &export].iter().enumerate() {
+            each.set_hexpand(true);
+            buttons.attach(*each, at as i32 % 3, at as i32 / 3, 1, 1);
         }
+        buttons.attach(&remove, 0, 2, 3, 1);
         let quiet = Rc::new(Cell::new(false));
         let follows = gtk::Switch::builder().valign(gtk::Align::Center).build();
         let (hears, silent) = (heard.clone(), quiet.clone());
@@ -143,15 +142,21 @@ impl Pane {
         let making = desk.making();
         let on = desk.on().filter(|entry| !making && entry.wrong.is_none());
         let changed = on.is_some_and(|entry| desk.changes(&entry.name) > 0);
-        let word = if making { "Make it" } else { "Save" };
+        let yours = desk.on().is_some_and(|entry| entry.yours);
+        let word = match (making, yours) {
+            (true, _) => "Make it",
+            (false, true) => "Save",
+            (false, false) => "Save a copy",
+        };
         self.save.set_label(&t(word, &[]));
         self.save.set_sensitive(making || changed);
         self.undo.set_sensitive(making || changed);
-        for each in [&self.apply, &self.copy, &self.export] {
+        for each in [&self.copy, &self.export] {
             each.set_sensitive(on.is_some());
         }
-        let yours = desk.on().is_some_and(|entry| entry.yours);
-        self.remove.set_sensitive(yours && !making);
+        let new = on.is_some_and(|entry| changed || desk.current() != entry.name);
+        self.apply.set_sensitive(new);
+        self.remove.set_visible(yours && !making);
         self.login.set_visible(desk.login().is_some());
         self.quiet.set(true);
         self.follows.set_active(desk.login() == Some(true));
