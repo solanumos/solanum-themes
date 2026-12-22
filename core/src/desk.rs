@@ -98,7 +98,10 @@ impl Desk {
         let words: Vec<&str> = query.split_whitespace().collect();
         let found = |entry: &&Entry| {
             let label = entry.label.to_lowercase();
-            words.iter().all(|word| label.contains(word))
+            let group = t(entry.group(), &[]).to_lowercase();
+            words
+                .iter()
+                .all(|word| label.contains(word) || *word == group)
         };
         self.shelf.entries.iter().filter(found).collect()
     }
