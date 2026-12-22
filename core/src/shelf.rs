@@ -21,6 +21,7 @@ pub struct Shelf {
 }
 
 const GROUPS: [&str; 3] = ["Yours", "Dark", "Light"];
+const HOUSE: &str = "solanum-";
 
 impl Entry {
     fn read(name: String) -> Entry {
@@ -47,6 +48,10 @@ impl Entry {
         }
     }
 
+    fn house(&self) -> bool {
+        !self.yours && self.name.starts_with(HOUSE)
+    }
+
     pub fn place(&self) -> String {
         let folder = store::folder(&self.name).unwrap_or_default();
         match folder.strip_prefix(paths::home()) {
@@ -59,7 +64,10 @@ impl Entry {
 impl Shelf {
     pub fn read() -> Shelf {
         let mut entries: Vec<Entry> = store::names().into_iter().map(Entry::read).collect();
-        entries.sort_by_key(|entry| GROUPS.iter().position(|group| *group == entry.group()));
+        entries.sort_by_key(|entry| {
+            let group = GROUPS.iter().position(|group| *group == entry.group());
+            (group, !entry.house())
+        });
         Shelf {
             entries,
             current: switch::current(),
