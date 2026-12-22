@@ -5,6 +5,7 @@ use crate::fields::{self, FIELDS, Kind};
 
 pub const TEXT: f64 = 4.5;
 pub const HIGH: f64 = 7.0;
+pub const QUIET: f64 = 3.0;
 const CLOSE: f64 = 1e-9;
 const STEPS: u8 = 20;
 
@@ -45,11 +46,11 @@ fn reads(theme: &Theme, key: &str, colour: Colour) -> Option<Reading> {
         .iter()
         .map(|on| (colour.contrast(theme.colour(on)), *on));
     let (ratio, on) = on.min_by(|one, two| one.0.total_cmp(&two.0))?;
-    Some(Reading {
-        ratio,
-        on,
-        needs: needs(theme),
-    })
+    let needs = match needs(theme) {
+        TEXT if key == "color8" => QUIET,
+        needs => needs,
+    };
+    Some(Reading { ratio, on, needs })
 }
 
 pub fn reading(theme: &Theme, key: &str) -> Option<Reading> {
