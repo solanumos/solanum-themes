@@ -19,6 +19,16 @@ fn few(names: &[String]) -> String {
     }
 }
 
+fn beside(gone: &str, before: &Shelf, now: &Shelf) -> Option<String> {
+    let at = before.entries.iter().position(|entry| entry.name == gone)?;
+    let (above, below) = before.entries.split_at(at);
+    let group = below.first()?.group();
+    let stays = |entry: &&Entry| entry.group() == group && now.find(&entry.name).is_some();
+    let next = below.iter().find(stays);
+    let near = next.or_else(|| above.iter().rev().find(stays))?;
+    Some(near.name.clone())
+}
+
 impl Desk {
     pub fn told(&mut self, told: Told) {
         match told {
@@ -42,12 +52,13 @@ impl Desk {
     }
 
     fn shelved(&mut self, shelf: Shelf) {
-        self.shelf = shelf;
+        let before = std::mem::replace(&mut self.shelf, shelf);
         let name = |entry: &Entry| entry.name.clone();
         if self.shelf.find(&self.at).is_none() {
-            let there = self.shelf.find(&self.shelf.current).map(name);
+            let there = || self.shelf.find(&self.shelf.current).map(name);
             let first = || self.shelf.entries.first().map(name);
-            self.at = there.or_else(first).unwrap_or_default();
+            let near = beside(&self.at, &before, &self.shelf);
+            self.at = near.or_else(there).or_else(first).unwrap_or_default();
         }
         let shelf = &self.shelf;
         self.drafts
