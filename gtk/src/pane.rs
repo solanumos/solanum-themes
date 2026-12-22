@@ -1,3 +1,4 @@
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use solanum_common::look::Mark;
@@ -8,22 +9,24 @@ use solanum_common::status::Status;
 use solanum_common::words::t;
 use themes_core::desk::{Desk, Line};
 
+use crate::even::Even;
 use crate::label::{caption, say};
 use crate::preview::Preview;
 use crate::tile::{LARGE, Tile};
 
+const APART: i32 = 16;
+const MANY: usize = 7;
+const PLACES: i32 = 3;
 const ROOMY: (i32, i32) = (400, 320);
 const TIGHT: (i32, i32) = (280, 260);
-const NARROW: i32 = 20;
-const APART: i32 = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
-    Apply,
+    Undo,
     Save,
     Copy,
     Export,
-    Undo,
+    Apply,
     Remove,
     FixAll,
 }
@@ -37,14 +40,18 @@ pub struct Pane {
     state: gtk::Label,
     preview: Preview,
     faults: gtk::Box,
+    mark: Mark,
     count: gtk::Label,
     fix: gtk::Button,
-    apply: gtk::Button,
+    even: Even,
+    undo: gtk::Button,
     save: gtk::Button,
     copy: gtk::Button,
     export: gtk::Button,
-    undo: gtk::Button,
+    apply: gtk::Button,
     remove: gtk::Button,
+    seen: RefCell<String>,
+    warned: Cell<bool>,
 }
 
 fn button(label: &str, press: Press, heard: &Heard) -> gtk::Button {
@@ -121,35 +128,38 @@ impl Pane {
         let count = caption("", "help");
         count.set_wrap(true);
         count.set_hexpand(true);
-        count.set_max_width_chars(NARROW);
         let fix = button("Fix them all", Press::FixAll, &heard);
+        fix.add_css_class("flat");
+        fix.set_valign(gtk::Align::Center);
         let faults = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        faults.add_css_class("faults");
         faults.append(mark.widget());
         faults.append(&count);
         faults.append(&fix);
-        let apply = button("Apply", Press::Apply, &heard);
-        apply.add_css_class("main");
-        let save = button("Save", Press::Save, &heard);
         let undo = button("Undo", Press::Undo, &heard);
+        let save = button("Save", Press::Save, &heard);
         let copy = button("Copy", Press::Copy, &heard);
         let export = button("Export", Press::Export, &heard);
-        let remove = button("Move to the Trash", Press::Remove, &heard);
-        remove.set_halign(gtk::Align::Start);
-        let buttons = gtk::Grid::builder()
-            .column_spacing(8)
-            .row_spacing(8)
-            .build();
-        for (at, each) in [&undo, &save, &apply, &copy, &export].iter().enumerate() {
-            each.set_hexpand(true);
-            buttons.attach(*each, at as i32 % 3, at as i32 / 3, 1, 1);
+        let apply = button("Apply", Press::Apply, &heard);
+        apply.add_css_class("main");
+        let even = Even::default();
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        buttons.set_layout_manager(Some(even.clone()));
+        for each in [&undo, &save, &copy, &export, &apply] {
+            buttons.append(each);
         }
-        buttons.attach(&remove, 0, 2, 3, 1);
+        let remove = button("Move to the Trash", Press::Remove, &heard);
+        remove.add_css_class("flat");
+        remove.set_halign(gtk::Align::Start);
+        remove.set_valign(gtk::Align::End);
+        remove.set_vexpand(true);
         let parts = gtk::Box::new(gtk::Orientation::Vertical, APART);
         parts.add_css_class("pane");
         parts.append(&about);
         parts.append(&preview.area);
         parts.append(&faults);
         parts.append(&buttons);
+        parts.append(&remove);
         let root = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .overlay_scrolling(false)
@@ -163,52 +173,106 @@ impl Pane {
             state,
             preview,
             faults,
+            mark,
             count,
             fix,
-            apply,
+            even,
+            undo,
             save,
             copy,
             export,
-            undo,
+            apply,
             remove,
+            seen: RefCell::default(),
+            warned: Cell::new(false),
         }
     }
 
-    pub fn show(&self, desk: &Desk) {
+    fn buttons(&self) -> [&gtk::Button; MANY] {
+        [
+            &self.fix,
+            &self.undo,
+            &self.save,
+            &self.copy,
+            &self.export,
+            &self.apply,
+            &self.remove,
+        ]
+    }
+
+    fn trouble(&self, desk: &Desk) -> bool {
+        let trouble = desk.trouble();
+        let name = desk.on().map(|entry| entry.name.clone());
+        let name = name.unwrap_or_default();
+        if self.seen.replace(name.clone()) != name {
+            self.warned.set(false);
+        }
+        let warned = trouble.is_some() || self.warned.get();
+        self.warned.set(warned);
+        self.faults.set_visible(warned);
+        let status = match trouble {
+            Some(_) => Status::Warn,
+            None => Status::Pass,
+        };
+        if self.mark.status() != status {
+            self.mark.set(status);
+        }
+        let fine = || t("Every colour can be read", &[]);
+        self.count.set_text(&trouble.clone().unwrap_or_else(fine));
+        let fixes = |line: &Line| line.fault.as_ref().is_some_and(|fault| fault.fix.is_some());
+        trouble.is_some() && desk.lines().iter().any(fixes)
+    }
+
+    pub fn show(&self, desk: &Desk) -> bool {
         let (title, said) = told(desk);
         self.title.set_text(&title);
         say(&self.state, &said);
         self.tile.show(desk.theme());
         self.preview.show(desk.theme());
         self.preview.area.set_visible(desk.theme().is_some());
-        let trouble = desk.trouble();
-        self.faults.set_visible(trouble.is_some());
-        self.count.set_text(&trouble.unwrap_or_default());
-        let fixes = |line: &Line| line.fault.as_ref().is_some_and(|fault| fault.fix.is_some());
-        self.fix.set_visible(desk.lines().iter().any(fixes));
-        let making = desk.making();
-        let on = desk.on().filter(|entry| !making && entry.wrong.is_none());
-        let changed = on.is_some_and(|entry| desk.changes(&entry.name) > 0);
-        let yours = desk.on().is_some_and(|entry| entry.yours);
+        let (making, changed) = (desk.making(), desk.changed());
+        let yours = !making && desk.on().is_some_and(|entry| entry.yours);
+        let used = desk.on().is_some_and(|entry| desk.current() == entry.name);
+        let fine = !making && desk.on().is_some_and(|entry| entry.wrong.is_none());
         let word = match (making, yours) {
             (true, _) => "Make it",
             (false, true) => "Save",
             (false, false) => "Save a copy",
         };
-        let held = [&self.undo, &self.save, &self.apply]
-            .into_iter()
-            .find(|each| each.has_focus());
         self.save.set_label(&t(word, &[]));
-        self.save.set_sensitive(making || changed);
-        self.undo.set_sensitive(making || changed);
-        for each in [&self.copy, &self.export] {
-            each.set_sensitive(on.is_some());
+        if making {
+            self.save.add_css_class("main");
+        } else {
+            self.save.remove_css_class("main");
         }
-        self.apply.set_sensitive(desk.applies());
-        if held.is_some_and(|each| !each.is_sensitive()) {
-            self.copy.grab_focus();
+        self.even.places(if making { PLACES - 1 } else { PLACES });
+        self.put([
+            self.trouble(desk),
+            changed,
+            making || changed,
+            fine && (yours || !changed),
+            fine && !changed,
+            desk.applies(),
+            yours && !used,
+        ])
+    }
+
+    fn put(&self, shown: [bool; MANY]) -> bool {
+        let buttons = self.buttons();
+        let held = buttons.iter().position(|button| button.has_focus());
+        for (button, _) in buttons.iter().zip(shown).filter(|(_, shown)| *shown) {
+            button.set_visible(true);
         }
-        self.remove.set_visible(yours && !making);
+        let lost = held.filter(|held| !shown[*held]);
+        let left = (0..MANY).filter(|at| shown[*at]);
+        let near = lost.and_then(|held| left.min_by_key(|at| at.abs_diff(held)));
+        if let Some(near) = near {
+            buttons[near].grab_focus();
+        }
+        for (button, _) in buttons.iter().zip(shown).filter(|(_, shown)| !*shown) {
+            button.set_visible(false);
+        }
+        lost.is_some() && near.is_none()
     }
 
     pub fn turn(&self, narrow: bool) {

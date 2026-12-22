@@ -27,6 +27,28 @@ list.values > label.heading {
   padding: 16px 16px 4px;
 }
 
+button.flat {
+  min-height: 24px;
+  margin: 0;
+  padding: 4px 8px;
+  border: none;
+  background-color: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg-2);
+  transform: none;
+}
+
+button.flat:hover {
+  background-color: var(--dim);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg);
+}
+
+button.flat:active {
+  background-color: var(--fg);
+  color: var(--bg);
+}
+
 .swatch {
   border: 1px solid var(--soft);
 }
@@ -37,6 +59,14 @@ box.pane {
 
 .narrow box.pane {
   padding: 16px 16px 24px;
+}
+
+box.faults {
+  min-height: 28px;
+}
+
+box.faults > button.flat {
+  min-height: 20px;
 }
 
 box.notice {

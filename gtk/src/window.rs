@@ -241,14 +241,17 @@ impl Window {
         if self.showing.replace(true) {
             return;
         }
-        {
+        let lost = {
             let desk = self.desk.borrow();
             self.side.show(&desk);
             self.values.show(&desk);
-            self.pane.show(&desk);
             self.notice.show(desk.notice.as_ref());
-        }
+            self.pane.show(&desk)
+        };
         self.showing.set(false);
+        if lost {
+            self.to_side();
+        }
         self.hint();
         self.ask();
     }
