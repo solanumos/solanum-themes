@@ -66,10 +66,8 @@ pub fn themes(desk: &Desk) -> Vec<Hint> {
         hints.extend([hint("c", "copy"), hint("e", "export")]);
     }
     if desk.on().is_some_and(|entry| entry.yours) {
-        hints.push(hint("Delete", "to the Trash"));
+        hints.push(hint("Delete", "move to the Trash"));
     }
-    hints.extend([hint("n", "new"), hint("i", "import"), hint("/", "search")]);
-    hints.extend(desk.login().map(|_| hint("l", "login screen")));
     hints
 }
 
@@ -85,17 +83,16 @@ pub fn values(desk: &Desk, line: Option<&Line>) -> Vec<Hint> {
         Kind::Mode => ("choose", "change"),
         Kind::Face | Kind::Icons | Kind::Cursor => ("choose", "the next one"),
     };
-    let mut hints = vec![hint("Enter", enter)];
+    let mut hints = vec![moves, hint("Left Right", across), hint("Enter", enter)];
     let fix = line.fault.as_ref().and_then(|fault| fault.fix.as_ref());
     if let Some(fix) = fix {
         let fix = line.field.option(fix);
         hints.push(("Space", t("use %s", &[&fix])));
     }
-    hints.extend(both(desk));
     if line.changed {
         hints.push(hint("Delete", "put back"));
     }
-    hints.extend([hint("Left Right", across), moves]);
+    hints.extend(both(desk));
     hints
 }
 

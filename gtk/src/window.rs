@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use solanum_common::log;
+use solanum_common::look::Hints;
 use solanum_common::look::gtk;
 use solanum_common::look::gtk::glib;
 use solanum_common::look::gtk::prelude::*;
@@ -28,7 +29,7 @@ pub struct Window {
     content: gtk::Box,
     title: gtk::Label,
     help: gtk::Label,
-    hints: gtk::FlowBox,
+    hints: Hints,
     side: Rc<Side>,
     values: Values,
     pane: Pane,
@@ -42,18 +43,6 @@ pub struct Window {
     narrow: Cell<bool>,
     listing: Cell<bool>,
     away: Cell<bool>,
-}
-
-fn hints() -> gtk::FlowBox {
-    let hints = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .can_focus(false)
-        .max_children_per_line(32)
-        .column_spacing(16)
-        .row_spacing(4)
-        .build();
-    hints.add_css_class("hints");
-    hints
 }
 
 fn heard<T: 'static>(window: &Weak<Window>, act: fn(&Rc<Window>, T)) -> impl Fn(T) + use<T> {
@@ -88,7 +77,7 @@ impl Window {
                 content: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 title: caption("", "title"),
                 help: caption("", "help"),
-                hints: hints(),
+                hints: Hints::new(),
                 side: Side::new(heard(own, Window::moved)),
                 values: Values::new(move |key, what| did((key, what))),
                 pane: Pane::new(heard(own, Window::pressed)),
@@ -122,7 +111,7 @@ impl Window {
             self.help.upcast_ref(),
             body.upcast_ref(),
             self.notice.root.upcast_ref(),
-            self.hints.upcast_ref::<gtk::Widget>(),
+            self.hints.widget().upcast_ref::<gtk::Widget>(),
         ] {
             self.content.append(part);
         }

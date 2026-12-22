@@ -9,7 +9,6 @@ use themes_core::fields::Kind;
 use themes_core::keys::{self, Hint};
 
 use super::Window;
-use crate::label::caption;
 use crate::row::Row;
 use crate::sheet;
 
@@ -213,7 +212,7 @@ impl Window {
         let Ok(desk) = self.desk.try_borrow() else {
             return;
         };
-        let mut hints: Vec<Hint> = match self.values.held() {
+        let hints: Vec<Hint> = match self.values.held() {
             Some(row) if row.typing() => keys::typing(),
             Some(row) => {
                 let lines = desk.lines();
@@ -227,16 +226,19 @@ impl Window {
         let typing = self
             .focus()
             .is_some_and(|focus| focus.is::<gtk::Editable>());
+        let mut always: Vec<Hint> = Vec::new();
         if !typing {
-            hints.push(("?", t("keys", &[])));
             let close = self.side.held() && !desk.making() && desk.query.is_empty();
-            hints.push(("Esc", t(if close { "close" } else { "go back" }, &[])));
+            always.push(("Tab", t("next", &[])));
+            always.push(("?", t("keys", &[])));
+            always.push(("Esc", t(if close { "close" } else { "go back" }, &[])));
         }
-        self.hints.remove_all();
-        for (caps, word) in &hints {
-            let pair = sheet::caps(caps);
-            pair.append(&caption(word, "hint"));
-            self.hints.append(&pair);
+        fn pairs(hints: &[Hint]) -> Vec<(&str, &str)> {
+            hints
+                .iter()
+                .map(|(keys, word)| (*keys, word.as_str()))
+                .collect()
         }
+        self.hints.tell(&pairs(&hints), &pairs(&always));
     }
 }
