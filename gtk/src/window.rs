@@ -13,7 +13,6 @@ use themes_core::desk::{Desk, Leaves};
 use themes_core::model::Told;
 
 use crate::ask::{Answer, ask};
-use crate::label::{caption, say};
 use crate::notice::Notice;
 use crate::pane::{Pane, Press};
 use crate::row::Did;
@@ -27,8 +26,6 @@ const ROOMY: i32 = 1000;
 pub struct Window {
     window: gtk::ApplicationWindow,
     content: gtk::Box,
-    title: gtk::Label,
-    help: gtk::Label,
     hints: Hints,
     side: Rc<Side>,
     values: Values,
@@ -75,8 +72,6 @@ impl Window {
             Window {
                 window,
                 content: gtk::Box::new(gtk::Orientation::Vertical, 0),
-                title: caption("", "title"),
-                help: caption("", "help"),
                 hints: Hints::new(),
                 side: Side::new(heard(own, Window::moved)),
                 values: Values::new(move |key, what| did((key, what))),
@@ -99,7 +94,6 @@ impl Window {
     }
 
     fn lay_out(&self) {
-        self.help.set_wrap(true);
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         body.set_vexpand(true);
         body.append(&self.values.root);
@@ -107,8 +101,6 @@ impl Window {
         self.content.add_css_class("content");
         self.content.set_hexpand(true);
         for part in [
-            self.title.upcast_ref(),
-            self.help.upcast_ref(),
             body.upcast_ref(),
             self.notice.root.upcast_ref(),
             self.hints.widget().upcast_ref::<gtk::Widget>(),
@@ -251,9 +243,6 @@ impl Window {
         }
         {
             let desk = self.desk.borrow();
-            let (title, help) = head(&desk);
-            self.title.set_text(&title);
-            say(&self.help, &help);
             self.side.show(&desk);
             self.values.show(&desk);
             self.pane.show(&desk);
@@ -394,33 +383,4 @@ impl Window {
             self.to_side();
         }
     }
-}
-
-fn head(desk: &Desk) -> (String, String) {
-    if desk.making() {
-        let help = "Pick a background, text and an accent. The rest is worked out from them, \
-            and you can change any of it once it's made";
-        return (t("A theme from three colours", &[]), t(help, &[]));
-    }
-    let Some(entry) = desk.on() else {
-        return (t("Themes", &[]), String::new());
-    };
-    if let Some(why) = &entry.wrong {
-        return (entry.label.clone(), why.clone());
-    }
-    let mut help = Vec::new();
-    if desk.current() == entry.name {
-        help.push(t("In use", &[]));
-    }
-    if desk.changes(&entry.name) > 0 {
-        help.push(t("Not saved", &[]));
-    }
-    help.push(match entry.yours {
-        true => t("Yours, in %s", &[&entry.place()]),
-        false => t(
-            "Came with SolanumOS, so what you change goes in a copy of your own",
-            &[],
-        ),
-    });
-    (entry.label.clone(), help.join(" · "))
 }

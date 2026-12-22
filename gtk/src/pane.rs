@@ -2,17 +2,20 @@ use std::rc::Rc;
 
 use solanum_common::look::Mark;
 use solanum_common::look::gtk;
+use solanum_common::look::gtk::pango;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 use themes_core::desk::{Desk, Line};
 
-use crate::label::caption;
+use crate::label::{caption, say};
 use crate::preview::Preview;
+use crate::tile::{LARGE, Tile};
 
 const ROOMY: (i32, i32) = (400, 320);
 const TIGHT: (i32, i32) = (280, 260);
 const NARROW: i32 = 20;
+const APART: i32 = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
@@ -29,6 +32,9 @@ type Heard = Rc<dyn Fn(Press)>;
 
 pub struct Pane {
     pub root: gtk::ScrolledWindow,
+    tile: Tile,
+    title: gtk::Label,
+    state: gtk::Label,
     preview: Preview,
     faults: gtk::Box,
     count: gtk::Label,
@@ -48,9 +54,67 @@ fn button(label: &str, press: Press, heard: &Heard) -> gtk::Button {
     button
 }
 
+fn wrapped(class: &str) -> gtk::Label {
+    let label = caption("", class);
+    label.set_wrap(true);
+    label.set_wrap_mode(pango::WrapMode::WordChar);
+    label
+}
+
+fn state(desk: &Desk) -> String {
+    let Some(entry) = desk.on() else {
+        return String::new();
+    };
+    let changes = desk.changes(&entry.name);
+    let mut said = Vec::new();
+    if desk.current() == entry.name {
+        said.push(t("In use", &[]));
+    }
+    match changes {
+        0 => {}
+        1 => said.push(t("1 change, not saved", &[])),
+        _ => said.push(t("%d changes, not saved", &[&changes])),
+    }
+    said.push(match (entry.yours, changes) {
+        (true, 0) => t("Yours, in %s", &[&entry.place()]),
+        (true, _) => t("Yours", &[]),
+        (_, 0) => t("What you change goes in a copy of your own", &[]),
+        (_, 1) => t("It goes in a copy of your own", &[]),
+        _ => t("They go in a copy of your own", &[]),
+    });
+    said.join(" · ")
+}
+
+fn told(desk: &Desk) -> (String, String) {
+    if desk.making() {
+        let help = "Pick a background, text and an accent. The rest is worked out from them, \
+            and you can change any of it once it's made";
+        return (t("A theme from three colours", &[]), t(help, &[]));
+    }
+    let Some(entry) = desk.on() else {
+        return (t("Themes", &[]), String::new());
+    };
+    let said = match &entry.wrong {
+        Some(why) => why.clone(),
+        None => state(desk),
+    };
+    (entry.label.clone(), said)
+}
+
 impl Pane {
     pub fn new(heard: impl Fn(Press) + 'static) -> Pane {
         let heard: Heard = Rc::new(heard);
+        let tile = Tile::new(LARGE);
+        tile.area.set_valign(gtk::Align::Start);
+        let (title, state) = (wrapped("title"), wrapped("help"));
+        let words = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        words.set_valign(gtk::Align::Center);
+        words.set_hexpand(true);
+        words.append(&title);
+        words.append(&state);
+        let about = gtk::Box::new(gtk::Orientation::Horizontal, APART);
+        about.append(&tile.area);
+        about.append(&words);
         let preview = Preview::new(ROOMY.0, ROOMY.1);
         let mark = Mark::new(Status::Warn);
         mark.widget().set_valign(gtk::Align::Center);
@@ -80,8 +144,9 @@ impl Pane {
             buttons.attach(*each, at as i32 % 3, at as i32 / 3, 1, 1);
         }
         buttons.attach(&remove, 0, 2, 3, 1);
-        let parts = gtk::Box::new(gtk::Orientation::Vertical, 16);
+        let parts = gtk::Box::new(gtk::Orientation::Vertical, APART);
         parts.add_css_class("pane");
+        parts.append(&about);
         parts.append(&preview.area);
         parts.append(&faults);
         parts.append(&buttons);
@@ -93,6 +158,9 @@ impl Pane {
             .build();
         Pane {
             root,
+            tile,
+            title,
+            state,
             preview,
             faults,
             count,
@@ -107,6 +175,10 @@ impl Pane {
     }
 
     pub fn show(&self, desk: &Desk) {
+        let (title, said) = told(desk);
+        self.title.set_text(&title);
+        say(&self.state, &said);
+        self.tile.show(desk.theme());
         self.preview.show(desk.theme());
         self.preview.area.set_visible(desk.theme().is_some());
         let trouble = desk.trouble();
@@ -145,6 +217,7 @@ impl Pane {
     }
 
     pub fn scaled(&self) {
+        self.tile.scaled();
         self.preview.scaled();
     }
 }

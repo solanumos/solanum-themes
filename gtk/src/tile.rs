@@ -9,6 +9,7 @@ use solanum_drawn::burst;
 use crate::grid::{self, Grid};
 
 pub const SMALL: i32 = 40;
+pub const LARGE: i32 = 80;
 const SHARE: f64 = 0.8;
 const NEAR: f64 = 1e-3;
 const HATCH: f64 = 4.0;
