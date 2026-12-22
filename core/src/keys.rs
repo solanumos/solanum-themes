@@ -52,9 +52,8 @@ fn both(desk: &Desk) -> Vec<Hint> {
     let Some(entry) = desk.on().filter(|entry| entry.wrong.is_none()) else {
         return Vec::new();
     };
-    let changed = desk.changes(&entry.name) > 0;
-    let save = changed.then(|| hint("s", "save"));
-    let apply = (changed || desk.current() != entry.name).then(|| hint("a", "apply"));
+    let save = (desk.changes(&entry.name) > 0).then(|| hint("s", "save"));
+    let apply = desk.applies().then(|| hint("a", "apply"));
     save.into_iter().chain(apply).collect()
 }
 

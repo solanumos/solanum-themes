@@ -83,6 +83,9 @@ impl Desk {
         match done {
             Done::Saved(name) => {
                 self.drafts.remove(&name);
+                if name == self.shelf.current {
+                    self.waiting = Some(name.clone());
+                }
                 self.say(Status::Pass, t("%s is saved", &[&store::pretty(&name)]));
                 self.go_on(&name);
             }
@@ -127,6 +130,7 @@ impl Desk {
     }
 
     fn applied(&mut self, name: &str, problems: &[String]) {
+        self.waiting = None;
         let label = store::pretty(name);
         let notice = match problems {
             [] => Notice {

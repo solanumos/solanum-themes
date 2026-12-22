@@ -49,6 +49,7 @@ pub struct Desk {
     working: usize,
     setting: Option<String>,
     next: Option<String>,
+    waiting: Option<String>,
     applying: bool,
     leaving: bool,
     terminal: bool,
@@ -88,6 +89,7 @@ impl Desk {
             working: 0,
             setting: None,
             next: None,
+            waiting: None,
             applying: false,
             leaving: false,
             terminal,
@@ -149,6 +151,22 @@ impl Desk {
 
     pub fn changes(&self, name: &str) -> usize {
         self.drafts.get(name).map_or(0, Draft::changes)
+    }
+
+    pub fn changed(&self) -> bool {
+        match self.new {
+            true => making::KEYS.iter().any(|key| self.making.changed(key)),
+            false => self.changes(&self.at) > 0,
+        }
+    }
+
+    pub fn applies(&self) -> bool {
+        let Some(entry) = self.on().filter(|entry| entry.wrong.is_none()) else {
+            return false;
+        };
+        let used = self.current() == entry.name;
+        let waits = self.waiting.as_ref() == Some(&entry.name);
+        !self.new && (!used || waits || self.changed())
     }
 
     pub fn shown(&self, name: &str) -> Option<&Theme> {

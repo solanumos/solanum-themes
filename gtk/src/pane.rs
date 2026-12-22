@@ -162,8 +162,7 @@ impl Pane {
         for each in [&self.copy, &self.export] {
             each.set_sensitive(on.is_some());
         }
-        let new = on.is_some_and(|entry| changed || desk.current() != entry.name);
-        self.apply.set_sensitive(new);
+        self.apply.set_sensitive(desk.applies());
         if held.is_some_and(|each| !each.is_sensitive()) {
             self.copy.grab_focus();
         }
