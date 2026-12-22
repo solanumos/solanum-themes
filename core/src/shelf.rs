@@ -20,6 +20,8 @@ pub struct Shelf {
     pub login: Option<bool>,
 }
 
+const GROUPS: [&str; 3] = ["Yours", "Dark", "Light"];
+
 impl Entry {
     fn read(name: String) -> Entry {
         let read = store::read(&name)
@@ -36,6 +38,15 @@ impl Entry {
         }
     }
 
+    pub fn group(&self) -> &'static str {
+        let [yours, dark, light] = GROUPS;
+        match self.shown.value("mode") {
+            _ if self.yours => yours,
+            Some("light") => light,
+            _ => dark,
+        }
+    }
+
     pub fn place(&self) -> String {
         let folder = store::folder(&self.name).unwrap_or_default();
         match folder.strip_prefix(paths::home()) {
@@ -48,7 +59,7 @@ impl Entry {
 impl Shelf {
     pub fn read() -> Shelf {
         let mut entries: Vec<Entry> = store::names().into_iter().map(Entry::read).collect();
-        entries.sort_by_key(|entry| !entry.yours);
+        entries.sort_by_key(|entry| GROUPS.iter().position(|group| *group == entry.group()));
         Shelf {
             entries,
             current: switch::current(),

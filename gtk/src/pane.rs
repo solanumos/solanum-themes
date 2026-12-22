@@ -57,7 +57,7 @@ fn button(label: &str, press: Press, heard: &Heard) -> gtk::Button {
 impl Pane {
     pub fn new(heard: impl Fn(Press) + 'static) -> Pane {
         let heard: Heard = Rc::new(heard);
-        let preview = Preview::new(ROOMY.0, ROOMY.1, false);
+        let preview = Preview::new(ROOMY.0, ROOMY.1);
         let mark = Mark::new(Status::Warn);
         mark.widget().set_valign(gtk::Align::Center);
         let count = caption("", "help");

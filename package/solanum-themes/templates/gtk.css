@@ -27,6 +27,14 @@ list.values > label.heading {
   padding: 16px 16px 4px;
 }
 
+.sample {
+  outline: 1px solid var(--line);
+}
+
+list.pages:focus-within > row:selected .sample {
+  outline-color: currentColor;
+}
+
 .swatch {
   border: 1px solid var(--soft);
 }

@@ -8,6 +8,7 @@ mod row;
 mod sheet;
 mod side;
 mod swatch;
+mod tile;
 mod values;
 mod window;
 

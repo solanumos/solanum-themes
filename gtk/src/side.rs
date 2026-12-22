@@ -2,18 +2,17 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use solanum_common::look::gtk::prelude::*;
-use solanum_common::look::gtk::{self, glib};
+use solanum_common::look::gtk::{self, glib, pango};
 use solanum_common::look::{self, SIDE};
 use solanum_common::words::t;
 use themes_core::desk::Desk;
 use themes_core::shelf::Entry;
 
 use crate::label::{caption, say};
-use crate::preview::Preview;
+use crate::tile::Tile;
 
-const WIDE: i32 = 96;
-const HIGH: i32 = 64;
-const FAR: i32 = 6;
+const FAR: i32 = 10;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Moved {
     Picked(String),
@@ -30,9 +29,9 @@ struct Item {
     root: gtk::ListBoxRow,
     name: String,
     yours: bool,
-    preview: Preview,
-    used: gtk::Label,
-    changed: gtk::Label,
+    group: &'static str,
+    tile: Tile,
+    word: gtk::Label,
 }
 
 pub struct Side {
@@ -48,17 +47,15 @@ pub struct Side {
 
 impl Item {
     fn new(entry: &Entry) -> Item {
-        let preview = Preview::new(WIDE, HIGH, true);
+        let tile = Tile::new();
         let name = caption(&entry.label, "page");
-        name.set_wrap(true);
-        let (used, changed) = (caption("", "word"), caption("", "word"));
-        let text = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        text.set_valign(gtk::Align::Center);
+        name.set_ellipsize(pango::EllipsizeMode::End);
+        let word = caption("", "word");
+        let text = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         text.append(&name);
-        text.append(&used);
-        text.append(&changed);
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        line.append(&preview.area);
+        text.append(&word);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        line.append(&tile.area);
         line.append(&text);
         let root = gtk::ListBoxRow::new();
         root.set_child(Some(&line));
@@ -67,24 +64,26 @@ impl Item {
             root,
             name: entry.name.clone(),
             yours: entry.yours,
-            preview,
-            used,
-            changed,
+            group: entry.group(),
+            tile,
+            word,
         }
     }
 
     fn is(&self, entry: &Entry) -> bool {
-        self.name == entry.name && self.yours == entry.yours
+        self.name == entry.name && self.group == entry.group()
     }
 
     fn show(&self, desk: &Desk) {
-        self.preview.show(desk.shown(&self.name));
+        self.tile.show(desk.shown(&self.name));
         let used = desk.current() == self.name;
         let changed = desk.changes(&self.name) > 0;
         let word = |on: bool, word: &str| if on { t(word, &[]) } else { String::new() };
         let (used, changed) = (word(used, "In use"), word(changed, "Not saved"));
-        say(&self.used, &used);
-        say(&self.changed, &changed);
+        say(
+            &self.word,
+            if changed.is_empty() { &used } else { &changed },
+        );
         let whose = t(if self.yours { "Yours" } else { "Solanum's" }, &[]);
         let said: Vec<String> = [whose, used, changed]
             .into_iter()
@@ -135,6 +134,7 @@ impl Side {
             .build();
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         foot.add_css_class("foot");
+        foot.set_homogeneous(true);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.add_css_class("sidebar");
         root.set_width_request(SIDE);
@@ -154,6 +154,7 @@ impl Side {
         });
         for (word, moved) in [("New", Moved::New), ("Import", Moved::Import)] {
             let button = gtk::Button::with_label(&t(word, &[]));
+            button.set_hexpand(true);
             let weak = Rc::downgrade(&side);
             button.connect_clicked(move |_| {
                 let side = weak.upgrade();
@@ -194,22 +195,12 @@ impl Side {
                 return;
             };
             let items = side.items.borrow();
-            let yours = |row: &gtk::ListBoxRow| {
+            let group = |row: &gtk::ListBoxRow| {
                 let at = usize::try_from(row.index()).ok()?;
-                Some(items.get(at)?.yours)
+                Some(items.get(at)?.group)
             };
-            let mine = yours(row);
-            let head = (mine != before.and_then(yours)).then(|| {
-                t(
-                    if mine == Some(true) {
-                        "Yours"
-                    } else {
-                        "Solanum's"
-                    },
-                    &[],
-                )
-            });
-            let head = head.map(|text| caption(&text, "heading"));
+            let own = group(row).filter(|own| before.and_then(group) != Some(own));
+            let head = own.map(|own| caption(&t(own, &[]), "heading"));
             row.set_header(head.as_ref());
         });
         let side = Rc::downgrade(self);

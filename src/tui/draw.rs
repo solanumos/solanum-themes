@@ -219,13 +219,12 @@ fn word(desk: &Desk, entry: &Entry) -> String {
 
 fn themes(desk: &Desk) -> (Vec<Item>, usize) {
     let mut items = Vec::new();
-    let (mut on, mut yours) = (0, None);
+    let (mut on, mut group) = (0, "");
     let name = desk.on().map(|entry| entry.name.clone());
     for entry in desk.entries() {
-        if yours != Some(entry.yours) {
-            yours = Some(entry.yours);
-            let head = if entry.yours { "Yours" } else { "Solanum's" };
-            items.push(Item::Head(t(head, &[])));
+        if group != entry.group() {
+            group = entry.group();
+            items.push(Item::Head(t(group, &[])));
         }
         if name.as_ref() == Some(&entry.name) {
             on = items.len();
