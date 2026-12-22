@@ -42,6 +42,7 @@ pub struct Pane {
     undo: gtk::Button,
     remove: gtk::Button,
     login: gtk::Box,
+    state: gtk::Label,
     follows: gtk::Switch,
     quiet: Rc<Cell<bool>>,
 }
@@ -100,7 +101,9 @@ impl Pane {
         let named = [words.upcast_ref()];
         follows.update_relation(&[gtk::accessible::Relation::LabelledBy(&named)]);
         let login = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        let state = caption("", "word");
         login.append(&words);
+        login.append(&state);
         login.append(&follows);
         let parts = gtk::Box::new(gtk::Orientation::Vertical, 16);
         parts.add_css_class("pane");
@@ -126,6 +129,7 @@ impl Pane {
             undo,
             remove,
             login,
+            state,
             follows,
             quiet,
         }
@@ -158,8 +162,11 @@ impl Pane {
         self.apply.set_sensitive(new);
         self.remove.set_visible(yours && !making);
         self.login.set_visible(desk.login().is_some());
+        let follows = desk.login() == Some(true);
+        let word = if follows { "On" } else { "Off" };
+        self.state.set_text(&t(word, &[]));
         self.quiet.set(true);
-        self.follows.set_active(desk.login() == Some(true));
+        self.follows.set_active(follows);
         self.quiet.set(false);
     }
 

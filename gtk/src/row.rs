@@ -40,6 +40,7 @@ pub struct Row {
     help: gtk::Label,
     mark: Mark,
     reading: gtk::Label,
+    state: gtk::Label,
     fix: gtk::Button,
     control: Control,
     options: RefCell<Vec<String>>,
@@ -109,14 +110,16 @@ impl Row {
         text.append(&help);
         text.append(&fix);
         let reading = caption("", "reading");
+        let state = caption("", "word");
         let control = control(field);
         control.widget().set_valign(gtk::Align::Center);
         let swatch = Swatch::new();
         swatch.area.set_visible(field.kind == Kind::Colour);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-        line.append(&swatch.area);
         line.append(&text);
         line.append(&reading);
+        line.append(&state);
+        line.append(&swatch.area);
         line.append(control.widget());
         let root = gtk::ListBoxRow::new();
         root.set_child(Some(&line));
@@ -132,6 +135,7 @@ impl Row {
             help,
             mark,
             reading,
+            state,
             fix,
             control,
             options: RefCell::default(),
@@ -275,7 +279,11 @@ impl Row {
         match &self.control {
             Control::Entry(entry) if !self.typing() => entry.set_text(&line.value),
             Control::Entry(_) => {}
-            Control::Switch(switch) => switch.set_active(line.value == HIGH),
+            Control::Switch(switch) => {
+                switch.set_active(line.value == HIGH);
+                let word = if line.value == HIGH { "On" } else { "Off" };
+                say(&self.state, &t(word, &[]));
+            }
             Control::Choice(menu) => {
                 self.options(menu, options);
                 let options = self.options.borrow();
