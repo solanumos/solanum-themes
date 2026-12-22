@@ -1,7 +1,7 @@
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
-use themes_core::keys::SHEET;
+use themes_core::keys::WINDOW;
 
 use crate::label::caption;
 
@@ -18,9 +18,7 @@ fn table() -> gtk::Grid {
         .column_spacing(24)
         .row_spacing(8)
         .build();
-    let own = [("Tab", "Go to the next part of the window")];
-    let keys = SHEET.iter().filter(|(keys, _)| *keys != "l");
-    for (at, (keys, does)) in keys.chain(&own).enumerate() {
+    for (at, (keys, does)) in WINDOW.iter().enumerate() {
         let caps = caps(keys);
         caps.set_valign(gtk::Align::Center);
         grid.attach(&caps, 0, at as i32, 1, 1);

@@ -66,6 +66,9 @@ impl Desk {
             let near = beside(&self.at, &before, &self.shelf);
             self.at = near.or_else(there).or_else(first).unwrap_or_default();
         }
+        if !before.current.is_empty() && before.current != self.shelf.current {
+            self.before = Some(before.current);
+        }
         let shelf = &self.shelf;
         self.drafts
             .retain(|name, draft| draft.changes() > 0 && shelf.find(name).is_some());

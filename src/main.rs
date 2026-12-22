@@ -28,7 +28,8 @@ const USAGE: &str = "Usage: solanum-theme [--tui [THEME]]
 
 With no words it opens the themes in their window, or in the terminal when
 there's no desktop; --tui opens them in the terminal either way. There you try
-a theme's colours, faces and sizes on a drawn desktop, and change your own.
+a theme's colours, faces and sizes on a drawn desktop, and change your own. In
+the window Enter applies a theme and Space changes it; ? shows every key.
 
 set gives every program the theme's colours; when several switches wait, only
 the last one asked for runs. list names every theme: Solanum's, the ones

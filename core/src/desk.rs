@@ -43,6 +43,7 @@ pub struct Desk {
     shelf: Shelf,
     installed: Installed,
     at: String,
+    before: Option<String>,
     drafts: HashMap<String, Draft>,
     making: Making,
     new: bool,
@@ -83,6 +84,7 @@ impl Desk {
             shelf: Shelf::default(),
             installed: Installed::default(),
             at: String::new(),
+            before: None,
             drafts: HashMap::new(),
             making: Making::default(),
             new: false,
@@ -118,6 +120,10 @@ impl Desk {
 
     pub fn current(&self) -> &str {
         &self.shelf.current
+    }
+
+    pub fn before(&self) -> Option<&Entry> {
+        self.shelf.find(self.before.as_deref()?)
     }
 
     pub fn login(&self) -> Option<bool> {

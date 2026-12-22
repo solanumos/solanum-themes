@@ -12,7 +12,6 @@ use super::Window;
 use crate::list::Way;
 use crate::row::Row;
 use crate::sheet;
-use crate::side::Moved;
 use crate::values::Values;
 
 const ZONES: usize = 4;
@@ -83,25 +82,41 @@ impl Window {
         }
         let changing = self.changing.get();
         if let Some(row) = self.values.get().and_then(Values::typing) {
-            return self.typing(row, key);
+            return self.typing(row, key, held);
         }
-        let others = ModifierType::CONTROL_MASK | ModifierType::ALT_MASK | ModifierType::SUPER_MASK;
+        let others = ModifierType::ALT_MASK | ModifierType::SUPER_MASK;
         if held.intersects(others) {
             return false;
+        }
+        if held.contains(ModifierType::CONTROL_MASK) {
+            return self.control(key);
         }
         let pressed = focus.is_some_and(|focus| focus.is::<gtk::Button>());
         match key {
             Key::Escape => self.leave(),
             _ if pressed && (enters(key) || key == Key::space) => return false,
             _ if !changing && self.side.searching() => return self.search_key(key),
-            _ if changing && self.value_key(key) => {}
-            _ if !changing && self.theme_key(key) => {}
-            _ => return self.letter(key),
+            Key::question => sheet::open(&self.window),
+            _ if changing => return self.value_key(key),
+            _ => return self.theme_key(key),
         }
         true
     }
 
-    fn typing(self: &Rc<Self>, row: &Rc<Row>, key: Key) -> bool {
+    fn control(self: &Rc<Self>, key: Key) -> bool {
+        match (key.to_lower(), self.changing.get()) {
+            (Key::z, true) => self.undo(),
+            (Key::z, false) => {
+                self.act(Desk::go_back);
+                self.side.list.enter();
+            }
+            (Key::s, true) => self.act(Desk::save),
+            _ => return false,
+        }
+        true
+    }
+
+    fn typing(self: &Rc<Self>, row: &Rc<Row>, key: Key, held: ModifierType) -> bool {
         let by = down(key);
         match key {
             Key::Escape => row.restore(),
@@ -110,6 +125,12 @@ impl Window {
                 self.keep(row);
                 if !row.typing() {
                     self.values().step(by.unwrap_or(0));
+                }
+            }
+            Key::s | Key::S if held.contains(ModifierType::CONTROL_MASK) => {
+                self.keep(row);
+                if !row.typing() {
+                    self.act(Desk::save);
                 }
             }
             _ => return false,
@@ -154,49 +175,42 @@ impl Window {
         true
     }
 
+    fn apply(self: &Rc<Self>) {
+        if self.side.list.picks() && self.desk.borrow().applies() {
+            self.act(Desk::apply);
+        }
+    }
+
     fn search_key(self: &Rc<Self>, key: Key) -> bool {
-        if !enters(key) && down(key) != Some(1) {
-            return false;
+        match way(key) {
+            Some(way @ (Way::Up | Way::Down | Way::PageUp | Way::PageDown)) => {
+                self.side.list.go(way);
+                self.side.list.enter()
+            }
+            _ if enters(key) => {
+                self.apply();
+                self.side.list.enter();
+                true
+            }
+            _ => false,
         }
-        if !self.side.list.picks() {
-            self.side.list.go(Way::First);
-        }
-        self.side.list.enter()
     }
 
     fn theme_key(self: &Rc<Self>, key: Key) -> bool {
+        if key == Key::slash {
+            return self.side.search.grab_focus();
+        }
         if !self.side.list.held() {
             return false;
         }
         match key {
-            _ if enters(key) => self.change(),
+            _ if enters(key) => self.apply(),
+            Key::space => self.change(),
             Key::Delete | Key::KP_Delete => self.act(Desk::remove),
             _ => match way(key) {
                 Some(way) => self.side.list.go(way),
                 None => return false,
             },
-        }
-        true
-    }
-
-    fn letter(self: &Rc<Self>, key: Key) -> bool {
-        match key.to_lower() {
-            Key::a => self.act(Desk::apply),
-            Key::s => self.act(Desk::save),
-            Key::c => self.act(Desk::copy),
-            Key::e => self.act(Desk::export),
-            Key::i => self.act(Desk::import),
-            Key::n => self.moved(Moved::New),
-            Key::f => {
-                self.act(Desk::fix_all);
-            }
-            Key::u => self.undo(),
-            Key::slash => {
-                self.choose();
-                self.side.search.grab_focus();
-            }
-            Key::question => sheet::open(&self.window),
-            _ => return false,
         }
         true
     }
@@ -244,8 +258,8 @@ impl Window {
     fn hints(self: &Rc<Self>, desk: &Desk) -> Vec<Hint> {
         if !self.changing.get() {
             return match () {
-                _ if self.side.searching() => keys::searching(),
-                _ if self.side.list.held() => keys::themes(desk),
+                _ if self.side.searching() => keys::finding(desk, self.side.list.picks()),
+                _ if self.side.list.held() => keys::choosing(desk),
                 _ => vec![("Enter", t("press", &[]))],
             };
         }
@@ -256,7 +270,7 @@ impl Window {
             return keys::typing();
         }
         let lines = desk.lines();
-        keys::values(desk, lines.iter().find(|line| line.field == row.field))
+        keys::changing(lines.iter().find(|line| line.field == row.field))
     }
 
     pub(super) fn hint(self: &Rc<Self>) {

@@ -156,6 +156,21 @@ impl Desk {
         self.set_in(&entry.name);
     }
 
+    pub fn go_back(&mut self) {
+        let before = match self.setting {
+            Some(_) => self.shelf.find(&self.shelf.current),
+            None => self.before(),
+        };
+        let Some(name) = before.map(|entry| entry.name.clone()) else {
+            let text = t("No other theme was in use since this window opened", &[]);
+            return self.say(Status::NotRun, text);
+        };
+        if self.setting.is_some() || !self.busy() {
+            self.go(&name);
+            self.set_in(&name);
+        }
+    }
+
     pub(super) fn set_in(&mut self, name: &str) {
         let doing = t("Setting %s", &[&store::pretty(name)]);
         let name = name.to_string();
