@@ -231,6 +231,10 @@ impl Desk {
             let text = t("%s isn't a theme of your own, so it stays", &[&entry.label]);
             return self.say(Status::Warn, text);
         }
+        if self.current() == entry.name {
+            let text = t("%s is in use; set another theme first", &[&entry.label]);
+            return self.say(Status::Warn, text);
+        }
         let text = t("Move %s to the Trash?", &[&entry.label]);
         self.asked = Some(question(Asks::Sure, &text, "", Then::Remove));
     }
