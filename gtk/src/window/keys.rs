@@ -159,7 +159,6 @@ impl Window {
                 self.act(Desk::fix_all);
             }
             Key::u => self.undo(),
-            Key::l => self.act(Desk::turn_login),
             Key::slash => {
                 self.to_side();
                 self.side.search.grab_focus();

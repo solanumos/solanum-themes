@@ -248,7 +248,7 @@ impl Desk {
         self.asked = Some(question(Asks::Sure, &text, "", Then::Remove));
     }
 
-    pub fn follow_login(&mut self, on: bool) {
+    fn follow_login(&mut self, on: bool) {
         if !self.busy() {
             self.paint_login(on);
         }

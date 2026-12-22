@@ -1,4 +1,3 @@
-use std::cell::Cell;
 use std::rc::Rc;
 
 use solanum_common::look::Mark;
@@ -24,7 +23,6 @@ pub enum Press {
     Undo,
     Remove,
     FixAll,
-    Login(bool),
 }
 
 type Heard = Rc<dyn Fn(Press)>;
@@ -41,10 +39,6 @@ pub struct Pane {
     export: gtk::Button,
     undo: gtk::Button,
     remove: gtk::Button,
-    login: gtk::Box,
-    state: gtk::Label,
-    follows: gtk::Switch,
-    quiet: Rc<Cell<bool>>,
 }
 
 fn button(label: &str, press: Press, heard: &Heard) -> gtk::Button {
@@ -86,31 +80,11 @@ impl Pane {
             buttons.attach(*each, at as i32 % 3, at as i32 / 3, 1, 1);
         }
         buttons.attach(&remove, 0, 2, 3, 1);
-        let quiet = Rc::new(Cell::new(false));
-        let follows = gtk::Switch::builder().valign(gtk::Align::Center).build();
-        let (hears, silent) = (heard.clone(), quiet.clone());
-        follows.connect_active_notify(move |switch| {
-            if !silent.get() {
-                hears(Press::Login(switch.is_active()));
-            }
-        });
-        let words = caption(&t("The login screen follows the theme", &[]), "label");
-        words.set_wrap(true);
-        words.set_hexpand(true);
-        words.set_max_width_chars(NARROW);
-        let named = [words.upcast_ref()];
-        follows.update_relation(&[gtk::accessible::Relation::LabelledBy(&named)]);
-        let login = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-        let state = caption("", "word");
-        login.append(&words);
-        login.append(&state);
-        login.append(&follows);
         let parts = gtk::Box::new(gtk::Orientation::Vertical, 16);
         parts.add_css_class("pane");
         parts.append(&preview.area);
         parts.append(&faults);
         parts.append(&buttons);
-        parts.append(&login);
         let root = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .overlay_scrolling(false)
@@ -129,10 +103,6 @@ impl Pane {
             export,
             undo,
             remove,
-            login,
-            state,
-            follows,
-            quiet,
         }
     }
 
@@ -167,13 +137,6 @@ impl Pane {
             self.copy.grab_focus();
         }
         self.remove.set_visible(yours && !making);
-        self.login.set_visible(desk.login().is_some());
-        let follows = desk.login() == Some(true);
-        let word = if follows { "On" } else { "Off" };
-        self.state.set_text(&t(word, &[]));
-        self.quiet.set(true);
-        self.follows.set_active(follows);
-        self.quiet.set(false);
     }
 
     pub fn turn(&self, narrow: bool) {

@@ -39,10 +39,6 @@ box.pane {
   padding: 8px 16px 24px;
 }
 
-box.pane label.label {
-  font-weight: 600;
-}
-
 box.notice {
   padding: 8px 32px;
   background-color: var(--raise);

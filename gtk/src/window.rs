@@ -344,7 +344,6 @@ impl Window {
             Press::FixAll => {
                 desk.fix_all();
             }
-            Press::Login(on) => desk.follow_login(on),
         });
     }
 

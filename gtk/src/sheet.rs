@@ -19,7 +19,8 @@ fn table() -> gtk::Grid {
         .row_spacing(8)
         .build();
     let own = [("Tab", "Go to the next part of the window")];
-    for (at, (keys, does)) in SHEET.iter().chain(&own).enumerate() {
+    let keys = SHEET.iter().filter(|(keys, _)| *keys != "l");
+    for (at, (keys, does)) in keys.chain(&own).enumerate() {
         let caps = caps(keys);
         caps.set_valign(gtk::Align::Center);
         grid.attach(&caps, 0, at as i32, 1, 1);
