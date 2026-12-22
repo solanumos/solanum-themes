@@ -303,6 +303,7 @@ impl Window {
         if let Some(name) = &name {
             self.part(false);
             self.act(|desk| desk.go(name));
+            self.unhide();
             self.side.list.enter();
         }
         self.wanted.replace(name);
@@ -326,6 +327,12 @@ impl Window {
             self.choose();
         } else {
             self.refresh();
+        }
+        if moved {
+            self.unhide();
+            if !self.changing.get() && !self.side.searching() {
+                self.side.list.enter();
+            }
         }
         if shelf && !self.entered.replace(true) {
             self.side.list.enter();
@@ -451,6 +458,12 @@ impl Window {
                 self.change();
             }
             Moved::Import => self.act(Desk::import),
+        }
+    }
+
+    fn unhide(&self) {
+        if !self.side.list.picks() {
+            self.side.search.set_text("");
         }
     }
 

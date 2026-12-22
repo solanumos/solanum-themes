@@ -108,6 +108,7 @@ impl Window {
             (Key::z, true) => self.undo(),
             (Key::z, false) => {
                 self.act(Desk::go_back);
+                self.unhide();
                 self.side.list.enter();
             }
             (Key::s, true) => self.act(Desk::save),
