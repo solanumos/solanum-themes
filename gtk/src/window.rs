@@ -164,7 +164,7 @@ impl Window {
         self.listen_to_keys();
     }
 
-    fn turn(&self, narrow: bool) {
+    fn turn(self: &Rc<Self>, narrow: bool) {
         if self.narrow.replace(narrow) == narrow {
             return;
         }
@@ -174,7 +174,9 @@ impl Window {
             self.window.remove_css_class("narrow");
         }
         self.pane.turn(narrow);
+        self.values.turn(narrow);
         self.part();
+        self.refresh();
     }
 
     fn part(&self) {

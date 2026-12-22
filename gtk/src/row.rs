@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use solanum_common::look::Mark;
 use solanum_common::look::gtk::prelude::*;
-use solanum_common::look::gtk::{self, glib};
+use solanum_common::look::gtk::{self, glib, pango};
 use solanum_common::status::Status;
 use solanum_common::theme::Colour;
 use solanum_common::words::t;
@@ -12,9 +12,12 @@ use themes_core::draft::HIGH;
 use themes_core::fields::{Field, Kind};
 
 use crate::label::{caption, say};
-use crate::swatch::Swatch;
+use crate::swatch::{self, Swatch};
 
 const MANY: usize = 12;
+const HEX: i32 = 7;
+const FIGURES: i32 = 5;
+const LETTERS: i32 = 15;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Did {
@@ -35,11 +38,14 @@ enum Control {
 pub struct Row {
     pub root: gtk::ListBoxRow,
     pub field: &'static Field,
+    grid: gtk::Grid,
+    text: gtk::Box,
+    value: gtk::Box,
+    says: gtk::Box,
     swatch: Swatch,
     changed: gtk::Label,
     help: gtk::Label,
-    trouble: gtk::Label,
-    mark: Mark,
+    marks: [Mark; 2],
     reading: gtk::Label,
     state: gtk::Label,
     fix: gtk::Button,
@@ -48,6 +54,7 @@ pub struct Row {
     control: Control,
     options: RefCell<Vec<String>>,
     before: RefCell<String>,
+    narrow: Cell<bool>,
     quiet: Cell<bool>,
     heard: Heard,
 }
@@ -58,15 +65,44 @@ fn control(field: &Field) -> Control {
             .width_chars(wide)
             .max_width_chars(wide)
             .build();
-        entry.add_css_class("code");
         Control::Entry(entry)
     };
     match field.kind {
-        Kind::Colour => entry(8),
-        Kind::Size => entry(5),
+        Kind::Colour => entry(HEX),
+        Kind::Size => entry(FIGURES),
         Kind::Contrast => Control::Switch(gtk::Switch::builder().focusable(false).build()),
-        _ => Control::Choice(gtk::DropDown::from_strings(&[])),
+        _ => Control::Choice(menu()),
     }
+}
+
+fn shown() -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        let label = caption("", "choice");
+        label.set_ellipsize(pango::EllipsizeMode::End);
+        label.set_max_width_chars(LETTERS);
+        if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+            item.set_child(Some(&label));
+        }
+    });
+    factory.connect_bind(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let words = item.item().and_downcast::<gtk::StringObject>();
+        let label = item.child().and_downcast::<gtk::Label>();
+        if let Some((words, label)) = words.zip(label) {
+            label.set_text(&words.string());
+        }
+    });
+    factory
+}
+
+fn menu() -> gtk::DropDown {
+    let menu = gtk::DropDown::from_strings(&[]);
+    menu.set_list_factory(menu.factory().as_ref());
+    menu.set_factory(Some(&shown()));
+    menu
 }
 
 impl Control {
@@ -94,46 +130,58 @@ impl Row {
     pub fn new(field: &'static Field, heard: Heard) -> Rc<Row> {
         let label = t(field.label, &[]);
         let (name, changed) = (caption(&label, "label"), caption("", "word"));
+        name.set_wrap(true);
         let help = caption("", "help");
         help.set_wrap(true);
-        let mark = Mark::new(Status::Warn);
-        let trouble = caption("", "trouble");
-        trouble.set_wrap(true);
+        let marks = [Status::Warn; 2].map(Mark::new);
         let reading = caption("", "detail");
         let title = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         title.append(&name);
         title.append(&reading);
-        title.append(mark.widget());
+        title.append(marks[0].widget());
         title.append(&changed);
-        let (offer, words) = (Swatch::new(), caption("", "offer"));
+        let says = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        says.add_css_class("says");
+        marks[1].widget().set_valign(gtk::Align::Start);
+        says.append(marks[1].widget());
+        says.append(&help);
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        text.set_hexpand(true);
+        text.append(&title);
+        text.append(&says);
+        let state = caption("", "word");
+        state.set_visible(field.kind == Kind::Contrast);
+        let control = control(field);
+        control.widget().set_valign(gtk::Align::Center);
+        let swatch = Swatch::new(swatch::SIZE);
+        swatch.area.set_visible(field.kind == Kind::Colour);
+        let value = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        value.set_halign(gtk::Align::End);
+        value.set_valign(gtk::Align::Center);
+        value.append(&state);
+        value.append(&swatch.area);
+        value.append(control.widget());
+        let (offer, words) = (Swatch::new(swatch::SMALL), caption("", "offer"));
         let offered = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         offered.append(&offer.area);
         offered.append(&words);
         let fix = gtk::Button::builder()
-            .halign(gtk::Align::Start)
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::Start)
             .focusable(false)
             .child(&offered)
             .build();
         fix.add_css_class("name");
-        let text = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        text.set_hexpand(true);
-        text.set_valign(gtk::Align::Center);
-        text.append(&title);
-        text.append(&help);
-        text.append(&trouble);
-        text.append(&fix);
-        let state = caption("", "word");
-        let control = control(field);
-        control.widget().set_valign(gtk::Align::Center);
-        let swatch = Swatch::new();
-        swatch.area.set_visible(field.kind == Kind::Colour);
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-        line.append(&text);
-        line.append(&state);
-        line.append(&swatch.area);
-        line.append(control.widget());
+        fix.add_css_class("offer");
         let root = gtk::ListBoxRow::new();
-        root.set_child(Some(&line));
+        if field.kind == Kind::Colour {
+            root.add_css_class("colour");
+        }
+        let grid = gtk::Grid::builder().column_spacing(16).build();
+        grid.attach(&text, 0, 0, 1, 2);
+        grid.attach(&value, 1, 0, 1, 1);
+        grid.attach(&fix, 1, 1, 1, 1);
+        root.set_child(Some(&grid));
         root.update_property(&[gtk::accessible::Property::Label(&label)]);
         let named = [name.upcast_ref()];
         let named = [gtk::accessible::Relation::LabelledBy(&named)];
@@ -141,11 +189,14 @@ impl Row {
         let row = Rc::new(Row {
             root,
             field,
+            grid,
+            text,
+            value,
+            says,
             swatch,
             changed,
             help,
-            trouble,
-            mark,
+            marks,
             reading,
             state,
             fix,
@@ -154,11 +205,53 @@ impl Row {
             control,
             options: RefCell::default(),
             before: RefCell::default(),
+            narrow: Cell::new(false),
             quiet: Cell::new(false),
             heard,
         });
         row.listen();
         row
+    }
+
+    pub fn turn(&self, narrow: bool) {
+        if self.narrow.replace(narrow) == narrow {
+            return;
+        }
+        self.grid.set_column_spacing(if narrow { 8 } else { 16 });
+        if narrow {
+            self.text.remove(&self.says);
+            self.grid.attach(&self.says, 0, 1, 2, 1);
+        } else {
+            self.grid.remove(&self.says);
+            self.text.append(&self.says);
+        }
+    }
+
+    fn arrange(&self, fault: bool) {
+        let narrow = self.narrow.get();
+        self.text.set_valign(match fault && !narrow {
+            true => gtk::Align::Start,
+            false => gtk::Align::Center,
+        });
+        let [text, value, fix] = match (narrow, fault) {
+            (true, _) => [[0, 0, 1, 1], [1, 0, 1, 1], [0, 2, 2, 1]],
+            (_, false) => [[0, 0, 1, 2], [1, 0, 1, 2], [1, 2, 1, 1]],
+            (_, true) => [[0, 0, 1, 2], [1, 0, 1, 1], [1, 1, 1, 1]],
+        };
+        self.place(&self.text, text);
+        self.place(&self.value, value);
+        self.place(&self.fix, fix);
+    }
+
+    fn place(&self, part: &impl IsA<gtk::Widget>, [column, row, wide, high]: [i32; 4]) {
+        let lays = self.grid.layout_manager();
+        let place = lays.map(|lays| lays.layout_child(part));
+        if let Some(place) = place.and_downcast::<gtk::GridLayoutChild>() {
+            place.set_column(column);
+            place.set_row(row);
+            place.set_column_span(wide);
+            place.set_row_span(high);
+        }
     }
 
     fn hear(&self, did: Did) {
@@ -296,7 +389,7 @@ impl Row {
             Control::Switch(switch) => {
                 switch.set_active(line.value == HIGH);
                 let word = if line.value == HIGH { "On" } else { "Off" };
-                say(&self.state, &t(word, &[]));
+                self.state.set_text(&t(word, &[]));
             }
             Control::Choice(menu) => {
                 self.options(menu, options);
@@ -320,13 +413,21 @@ impl Row {
         } else {
             String::new()
         };
-        say(&self.changed, &changed);
+        let narrow = self.narrow.get();
+        say(&self.changed, if narrow { "" } else { &changed });
         let fault = line.fault.as_ref();
         let reading = line.reading.map(|reading| reading.shown());
+        let reading = reading.filter(|_| !narrow);
         say(&self.reading, &reading.unwrap_or_default());
-        self.mark.widget().set_visible(fault.is_some());
-        self.help.set_text(&t(self.field.help, &[]));
-        say(&self.trouble, fault.map_or("", |fault| fault.text.as_str()));
+        for (mark, below) in self.marks.iter().zip([false, true]) {
+            mark.widget()
+                .set_visible(fault.is_some() && narrow == below);
+        }
+        let help = Some(t(self.field.help, &[])).filter(|_| !narrow && !self.field.short);
+        let help = fault.map(|fault| fault.text.clone()).or(help);
+        self.says.set_visible(help.is_some());
+        say(&self.help, &help.unwrap_or_default());
+        self.arrange(fault.is_some());
         let fix = fault.and_then(|fault| fault.fix.as_deref());
         self.fix.set_visible(fix.is_some());
         if let Some(fix) = fix {
@@ -347,7 +448,7 @@ impl Row {
         if line.changed {
             said.push(t("Changed", &[]));
         }
-        said.push(self.help.text().to_string());
+        said.push(t(self.field.help, &[]));
         said.extend(line.fault.as_ref().map(|fault| fault.text.clone()));
         let said = said.join(". ");
         self.root

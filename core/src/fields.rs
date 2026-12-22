@@ -18,6 +18,7 @@ pub struct Field {
     pub section: &'static str,
     pub label: &'static str,
     pub help: &'static str,
+    pub short: bool,
 }
 
 const COLOURS: &str = "Colours";
@@ -39,6 +40,7 @@ const fn field(
         section,
         label,
         help,
+        short: false,
     }
 }
 
@@ -48,6 +50,13 @@ const fn colour(key: &'static str, label: &'static str, help: &'static str) -> F
 
 const fn terminal(key: &'static str, label: &'static str, help: &'static str) -> Field {
     field(TERMINAL, Kind::Colour, key, label, help)
+}
+
+const fn bright(key: &'static str, label: &'static str, help: &'static str) -> Field {
+    Field {
+        short: true,
+        ..terminal(key, label, help)
+    }
 }
 
 pub const FIELDS: [Field; 34] = [
@@ -89,33 +98,33 @@ pub const FIELDS: [Field; 34] = [
         "Bright black",
         "Comments, and what the shell suggests",
     ),
-    terminal("color9", "Bright red", "Red where a program asks for bold"),
-    terminal(
+    bright("color9", "Bright red", "Red where a program asks for bold"),
+    bright(
         "color10",
         "Bright green",
         "Green where a program asks for bold",
     ),
-    terminal(
+    bright(
         "color11",
         "Bright yellow",
         "Yellow where a program asks for bold",
     ),
-    terminal(
+    bright(
         "color12",
         "Bright blue",
         "Blue where a program asks for bold",
     ),
-    terminal(
+    bright(
         "color13",
         "Bright magenta",
         "Magenta where a program asks for bold",
     ),
-    terminal(
+    bright(
         "color14",
         "Bright cyan",
         "Cyan where a program asks for bold",
     ),
-    terminal(
+    bright(
         "color15",
         "Bright white",
         "White where a program asks for bold",

@@ -5,7 +5,8 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, glib};
 use solanum_common::theme::Colour;
 
-const SIZE: i32 = 24;
+pub const SIZE: i32 = 26;
+pub const SMALL: i32 = 18;
 
 #[derive(Clone)]
 pub struct Swatch {
@@ -14,11 +15,11 @@ pub struct Swatch {
 }
 
 impl Swatch {
-    pub fn new() -> Swatch {
+    pub fn new(size: i32) -> Swatch {
         let area: gtk::DrawingArea = glib::Object::builder()
             .property("accessible-role", gtk::AccessibleRole::Presentation)
-            .property("content-width", SIZE)
-            .property("content-height", SIZE)
+            .property("content-width", size)
+            .property("content-height", size)
             .property("valign", gtk::Align::Center)
             .build();
         area.add_css_class("swatch");

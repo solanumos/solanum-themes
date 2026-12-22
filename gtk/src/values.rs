@@ -58,6 +58,13 @@ impl Values {
             let mine = section(row).map_or("", |field| field.section);
             let other = before.and_then(section).map_or("", |field| field.section);
             let head = (mine != other).then(|| caption(&t(mine, &[]), "heading"));
+            if let Some(head) = head.as_ref().filter(|_| before.is_none()) {
+                head.add_css_class("top");
+            }
+            match head {
+                Some(_) => row.add_css_class("first"),
+                None => row.remove_css_class("first"),
+            }
             row.set_header(head.as_ref());
         });
         let all = rows.clone();
@@ -75,6 +82,10 @@ impl Values {
             list.map_or_else(Stops::default, |list| stops(slide, &list))
         });
         Values { slide, list, rows }
+    }
+
+    pub fn turn(&self, narrow: bool) {
+        self.rows.iter().for_each(|row| row.turn(narrow));
     }
 
     pub fn show(&self, desk: &Desk) {
