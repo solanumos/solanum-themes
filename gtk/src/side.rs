@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, glib};
+use solanum_common::look::{self, SIDE};
 use solanum_common::words::t;
 use themes_core::desk::Desk;
 use themes_core::shelf::Entry;
@@ -13,8 +14,6 @@ use crate::preview::Preview;
 const WIDE: i32 = 96;
 const HIGH: i32 = 64;
 const FAR: i32 = 6;
-const ACROSS: i32 = 296;
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Moved {
     Picked(String),
@@ -58,7 +57,7 @@ impl Item {
         text.append(&name);
         text.append(&used);
         text.append(&changed);
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         line.append(&preview.area);
         line.append(&text);
         let root = gtk::ListBoxRow::new();
@@ -113,11 +112,9 @@ fn reveal(row: &gtk::ListBoxRow) {
 }
 
 fn search() -> gtk::SearchEntry {
-    let search = gtk::SearchEntry::new();
-    search.set_placeholder_text(Some(&t("Search the themes", &[])));
+    let search = look::search();
     search.set_width_chars(8);
-    search.set_max_width_chars(24);
-    search.update_property(&[gtk::accessible::Property::Label(&t("Search", &[]))]);
+    search.set_max_width_chars(8);
     search
 }
 
@@ -139,7 +136,7 @@ impl Side {
         foot.add_css_class("foot");
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.add_css_class("sidebar");
-        root.set_width_request(ACROSS);
+        root.set_width_request(SIDE);
         root.append(&search);
         root.append(&empty);
         root.append(&room);
@@ -260,7 +257,12 @@ impl Side {
         let entries = desk.entries();
         self.fill(&entries);
         let nothing = entries.is_empty() && !desk.query.is_empty();
-        let nothing = nothing.then(|| t("No theme matches %s", &[&desk.query]));
+        let nothing = nothing.then(|| {
+            t(
+                "No theme matches %s. Press Esc to clear the search",
+                &[&desk.query],
+            )
+        });
         say(&self.empty, &nothing.unwrap_or_default());
         self.items.borrow().iter().for_each(|item| item.show(desk));
         let on = desk.on().filter(|_| !desk.making());
