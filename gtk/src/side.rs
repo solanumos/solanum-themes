@@ -9,7 +9,7 @@ use themes_core::desk::Desk;
 use themes_core::shelf::Entry;
 
 use crate::label::{caption, say};
-use crate::tile::Tile;
+use crate::tile::{SMALL, Tile};
 
 const FAR: i32 = 10;
 
@@ -47,7 +47,7 @@ pub struct Side {
 
 impl Item {
     fn new(entry: &Entry) -> Item {
-        let tile = Tile::new();
+        let tile = Tile::new(SMALL);
         let name = caption(&entry.label, "page");
         name.set_ellipsize(pango::EllipsizeMode::End);
         let word = caption("", "word");
@@ -162,6 +162,10 @@ impl Side {
             });
             side.foot.append(&button);
         }
+        let weak = Rc::downgrade(&side);
+        room.vadjustment().connect_value_changed(move |_| {
+            weak.upgrade().iter().for_each(|side| side.moved());
+        });
         side.listen();
         side
     }
@@ -170,6 +174,16 @@ impl Side {
         if !self.quiet.get() {
             (self.heard)(moved);
         }
+    }
+
+    fn moved(&self) {
+        let items = self.items.borrow();
+        items.iter().for_each(|item| item.tile.moved());
+    }
+
+    pub fn scaled(&self) {
+        let items = self.items.borrow();
+        items.iter().for_each(|item| item.tile.scaled());
     }
 
     fn listen(self: &Rc<Self>) {

@@ -148,10 +148,15 @@ impl Window {
         });
         let window = Rc::downgrade(self);
         self.window.connect_realize(move |own| {
-            let window = window.clone();
             let Some(surface) = own.surface() else {
                 return;
             };
+            let scaled = window.clone();
+            surface.connect_scale_notify(move |_| {
+                let window = scaled.upgrade();
+                window.iter().for_each(|window| window.side.scaled());
+            });
+            let window = window.clone();
             surface.connect_layout(move |_, wide, _| {
                 let window = window.clone();
                 glib::idle_add_local_once(move || {

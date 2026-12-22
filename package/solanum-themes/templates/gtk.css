@@ -1,5 +1,5 @@
 list.pages > row {
-  padding: 8px 16px;
+  padding: 4px 16px;
 }
 
 list.pages > row label.word {
@@ -25,14 +25,6 @@ list.values > row {
 
 list.values > label.heading {
   padding: 16px 16px 4px;
-}
-
-.sample {
-  outline: 1px solid var(--line);
-}
-
-list.pages:focus-within > row:selected .sample {
-  outline-color: currentColor;
 }
 
 .swatch {
