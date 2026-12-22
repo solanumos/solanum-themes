@@ -43,6 +43,8 @@ pub struct Row {
     reading: gtk::Label,
     state: gtk::Label,
     fix: gtk::Button,
+    offer: Swatch,
+    words: gtk::Label,
     control: Control,
     options: RefCell<Vec<String>>,
     before: RefCell<String>,
@@ -103,9 +105,14 @@ impl Row {
         title.append(&reading);
         title.append(mark.widget());
         title.append(&changed);
+        let (offer, words) = (Swatch::new(), caption("", "offer"));
+        let offered = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        offered.append(&offer.area);
+        offered.append(&words);
         let fix = gtk::Button::builder()
             .halign(gtk::Align::Start)
             .focusable(false)
+            .child(&offered)
             .build();
         fix.add_css_class("name");
         let text = gtk::Box::new(gtk::Orientation::Vertical, 4);
@@ -142,6 +149,8 @@ impl Row {
             reading,
             state,
             fix,
+            offer,
+            words,
             control,
             options: RefCell::default(),
             before: RefCell::default(),
@@ -321,8 +330,13 @@ impl Row {
         let fix = fault.and_then(|fault| fault.fix.as_deref());
         self.fix.set_visible(fix.is_some());
         if let Some(fix) = fix {
+            let colour = Colour::parse(fix);
+            self.offer.area.set_visible(colour.is_some());
+            if let Some(colour) = colour {
+                self.offer.show(colour);
+            }
             let fix = self.field.option(fix);
-            self.fix.set_label(&t("Use %s", &[&fix]));
+            self.words.set_text(&t("Use %s", &[&fix]));
         }
         self.describe(line);
     }
