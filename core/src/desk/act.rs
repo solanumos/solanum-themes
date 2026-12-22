@@ -132,7 +132,7 @@ impl Desk {
         let value = free(if entry.yours { &entry.label } else { &own });
         let text = match entry.yours {
             true => "Name the copy of %s",
-            false => "Name your own copy. %s stays as it is",
+            false => "Name your own copy\n%s stays as it is",
         };
         let text = t(text, &[&entry.label]);
         self.asked = Some(question(Asks::Name, &text, &value, Then::Copy { apply }));
