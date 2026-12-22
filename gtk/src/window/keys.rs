@@ -11,6 +11,8 @@ use themes_core::keys::{self, Hint};
 use super::Window;
 use crate::row::Row;
 use crate::sheet;
+use crate::side::Moved;
+use crate::values::Values;
 
 const ZONES: usize = 4;
 
@@ -30,6 +32,10 @@ fn across(key: Key) -> Option<i32> {
     }
 }
 
+fn enters(key: Key) -> bool {
+    matches!(key, Key::Return | Key::KP_Enter | Key::ISO_Enter)
+}
+
 impl Window {
     pub(super) fn listen_to_keys(self: &Rc<Self>) {
         let keys = gtk::EventControllerKey::new();
@@ -42,11 +48,14 @@ impl Window {
         self.window.add_controller(keys);
     }
 
-    fn focus(&self) -> Option<gtk::Widget> {
+    pub(super) fn focus(&self) -> Option<gtk::Widget> {
         gtk::prelude::RootExt::focus(&self.window)
     }
 
     fn key(self: &Rc<Self>, key: Key, held: ModifierType) -> bool {
+        if self.focus().is_none() {
+            self.settle();
+        }
         let focus = self.focus();
         let popped = |focus: &gtk::Widget| focus.ancestor(gtk::Popover::static_type()).is_some();
         if focus.as_ref().is_some_and(popped) {
@@ -57,11 +66,9 @@ impl Window {
             Key::ISO_Left_Tab => return self.tab(true),
             _ => {}
         }
-        if let Some(row) = self.values.typing() {
+        let changing = self.changing.get();
+        if let Some(row) = self.values.get().and_then(Values::typing) {
             return self.typing(row, key);
-        }
-        if self.side.searching() {
-            return down(key) == Some(1) && self.to_side();
         }
         let others = ModifierType::CONTROL_MASK | ModifierType::ALT_MASK | ModifierType::SUPER_MASK;
         if held.intersects(others) {
@@ -69,22 +76,27 @@ impl Window {
         }
         let pressed = focus.is_some_and(|focus| focus.is::<gtk::Button>());
         match key {
-            _ if self.values.held().is_some() && self.value_key(key) => true,
-            _ if self.side.held() && self.theme_key(key) => true,
-            Key::Return | Key::KP_Enter | Key::space if pressed => false,
-            _ => self.letter(key),
+            Key::Escape => self.leave(),
+            _ if pressed && (enters(key) || key == Key::space) => return false,
+            _ if !changing && self.side.searching() => {
+                return down(key) == Some(1) && self.side.enter();
+            }
+            _ if changing && self.value_key(key) => {}
+            _ if !changing && self.theme_key(key) => {}
+            _ => return self.letter(key),
         }
+        true
     }
 
     fn typing(self: &Rc<Self>, row: &Rc<Row>, key: Key) -> bool {
         let by = down(key);
         match key {
             Key::Escape => row.restore(),
-            Key::Return | Key::KP_Enter => self.keep(row),
+            _ if enters(key) => self.keep(row),
             _ if by.is_some() => {
                 self.keep(row);
                 if !row.typing() {
-                    self.values.step(by.unwrap_or(0));
+                    self.values().step(by.unwrap_or(0));
                 }
             }
             _ => return false,
@@ -101,17 +113,17 @@ impl Window {
     }
 
     fn value_key(self: &Rc<Self>, key: Key) -> bool {
-        let Some(row) = self.values.held().cloned() else {
+        let values = self.values();
+        let Some(row) = values.held().cloned() else {
             return false;
         };
         let name = row.field.key;
-        self.place.set(Some(name));
         match key {
-            Key::Page_Up | Key::KP_Page_Up => self.values.far(false),
-            Key::Page_Down | Key::KP_Page_Down => self.values.far(true),
-            Key::Home | Key::KP_Home => self.values.step(i32::MIN),
-            Key::End | Key::KP_End => self.values.step(i32::MAX),
-            Key::Return | Key::KP_Enter => row.activate(),
+            Key::Page_Up | Key::KP_Page_Up => values.far(false),
+            Key::Page_Down | Key::KP_Page_Down => values.far(true),
+            Key::Home | Key::KP_Home => values.step(i32::MIN),
+            Key::End | Key::KP_End => values.step(i32::MAX),
+            _ if enters(key) => row.activate(),
             Key::space if row.field.kind == Kind::Contrast => row.activate(),
             Key::space => {
                 self.act(|desk| desk.fix(name));
@@ -121,7 +133,7 @@ impl Window {
             }
             Key::numbersign if row.field.kind == Kind::Colour => row.start("#"),
             _ => match (down(key), across(key)) {
-                (Some(by), _) => self.values.step(by),
+                (Some(by), _) => values.step(by),
                 (_, Some(by)) => self.act(|desk| desk.step(name, by)),
                 _ => return false,
             },
@@ -130,14 +142,15 @@ impl Window {
     }
 
     fn theme_key(self: &Rc<Self>, key: Key) -> bool {
+        if !self.side.held() {
+            return false;
+        }
         match key {
+            _ if enters(key) => self.change(),
             Key::Page_Up | Key::KP_Page_Up => self.side.far(false),
             Key::Page_Down | Key::KP_Page_Down => self.side.far(true),
             Key::Home | Key::KP_Home => self.side.step(i32::MIN),
             Key::End | Key::KP_End => self.side.step(i32::MAX),
-            Key::Return | Key::KP_Enter | Key::Right | Key::KP_Right => {
-                self.to_values(self.place.get());
-            }
             Key::Delete | Key::KP_Delete => self.act(Desk::remove),
             _ => match down(key) {
                 Some(by) => self.side.step(by),
@@ -154,17 +167,16 @@ impl Window {
             Key::c => self.act(Desk::copy),
             Key::e => self.act(Desk::export),
             Key::i => self.act(Desk::import),
-            Key::n => self.start_new(),
+            Key::n => self.moved(Moved::New),
             Key::f => {
                 self.act(Desk::fix_all);
             }
             Key::u => self.undo(),
             Key::slash => {
-                self.to_side();
+                self.choose();
                 self.side.search.grab_focus();
             }
             Key::question => sheet::open(&self.window),
-            Key::Escape => self.leave(),
             _ => return false,
         }
         true
@@ -172,12 +184,12 @@ impl Window {
 
     fn undo(self: &Rc<Self>) {
         let undone = self.act(Desk::undo);
-        if undone.is_some() && self.values.held().is_some() {
-            self.to_values(undone);
+        if undone.is_some() && self.values().held().is_some() {
+            self.values().enter(undone);
         }
     }
 
-    fn tab(&self, back: bool) -> bool {
+    fn tab(self: &Rc<Self>, back: bool) -> bool {
         let direction = if back {
             gtk::DirectionType::TabBackward
         } else {
@@ -185,52 +197,71 @@ impl Window {
         };
         self.window.set_focus_visible(true);
         let focus = self.focus();
-        let (pane, foot) = (self.pane.slide.widget(), &self.side.foot);
         let within =
             |part: &gtk::Widget| focus.as_ref().is_some_and(|focus| focus.is_ancestor(part));
+        let changing = self.changing.get();
+        let (pane, more) = (self.pane.slide.widget(), &self.side.foot);
         let now = match () {
-            _ if self.values.held().is_some() => 1,
-            _ if within(pane.upcast_ref()) => 2,
-            _ if within(foot.upcast_ref()) => 3,
+            _ if within(pane.upcast_ref()) => 1,
+            _ if within(more.upcast_ref()) => 2,
+            _ if self.side.searching() => 3,
+            _ if changing && self.values().back.has_focus() => 2,
             _ => 0,
         };
         let step = |zone: usize| match zone {
-            0 => self.to_side(),
-            1 => self.to_values(self.place.get()),
-            2 => pane.child_focus(direction),
-            _ => foot.is_mapped() && foot.child_focus(direction),
+            0 => self.settle(),
+            1 => pane.child_focus(direction),
+            2 if changing => self.values().back.grab_focus(),
+            2 => more.is_mapped() && more.child_focus(direction),
+            _ => !changing && self.side.search.grab_focus(),
         };
-        if now > 1 && step(now) {
+        if matches!(now, 1 | 2) && !(changing && now == 2) && step(now) {
             return true;
         }
         let next = |by: usize| if back { now + ZONES - by } else { now + by } % ZONES;
         (1..=ZONES).any(|by| step(next(by)))
     }
 
-    pub(super) fn hint(&self) {
+    fn hints(self: &Rc<Self>, desk: &Desk) -> Vec<Hint> {
+        if !self.changing.get() {
+            return match () {
+                _ if self.side.searching() => keys::searching(),
+                _ if self.side.held() => keys::themes(desk),
+                _ => vec![("Enter", t("press", &[]))],
+            };
+        }
+        let Some(row) = self.values().held() else {
+            return vec![("Enter", t("press", &[]))];
+        };
+        if row.typing() {
+            return keys::typing();
+        }
+        let lines = desk.lines();
+        keys::values(desk, lines.iter().find(|line| line.field == row.field))
+    }
+
+    pub(super) fn hint(self: &Rc<Self>) {
         let Ok(desk) = self.desk.try_borrow() else {
             return;
         };
-        let hints: Vec<Hint> = match self.values.held() {
-            Some(row) if row.typing() => keys::typing(),
-            Some(row) => {
-                let lines = desk.lines();
-                let line = lines.iter().find(|line| line.field == row.field);
-                keys::values(&desk, line)
-            }
-            None if self.side.searching() => keys::searching(),
-            None if self.side.held() => keys::themes(&desk),
-            None => vec![("Enter", t("press", &[]))],
-        };
+        let changing = self.changing.get();
+        if changing {
+            self.values().mark();
+        }
+        let hints = self.hints(&desk);
         let typing = self
             .focus()
             .is_some_and(|focus| focus.is::<gtk::Editable>());
         let mut always: Vec<Hint> = Vec::new();
         if !typing {
-            let close = self.side.held() && !desk.making() && desk.query.is_empty();
+            let leave = match () {
+                _ if changing => "go back",
+                _ if desk.query.is_empty() => "close",
+                _ => "clear",
+            };
             always.push(("Tab", t("next", &[])));
             always.push(("?", t("keys", &[])));
-            always.push(("Esc", t(if close { "close" } else { "go back" }, &[])));
+            always.push(("Esc", t(leave, &[])));
         }
         fn pairs(hints: &[Hint]) -> Vec<(&str, &str)> {
             hints

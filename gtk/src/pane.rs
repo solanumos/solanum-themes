@@ -14,14 +14,14 @@ use crate::label::{caption, say};
 use crate::preview::Preview;
 use crate::tile::{LARGE, Tile};
 
+pub const WIDE: i32 = 480;
 const APART: i32 = 16;
-const MANY: usize = 7;
-const PLACES: i32 = 3;
-const ROOMY: (i32, i32) = (400, 320);
-const TIGHT: (i32, i32) = (280, 260);
+const BESIDE: i32 = 8;
+const MANY: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
+    Change,
     Undo,
     Save,
     Copy,
@@ -35,15 +35,18 @@ type Heard = Rc<dyn Fn(Press)>;
 
 pub struct Pane {
     pub slide: Slide,
+    parts: gtk::Box,
     tile: Tile,
     title: gtk::Label,
     state: gtk::Label,
     preview: Preview,
     faults: gtk::Box,
+    told: gtk::Box,
     mark: Mark,
     count: gtk::Label,
     fix: gtk::Button,
     even: Even,
+    change: gtk::Button,
     undo: gtk::Button,
     save: gtk::Button,
     copy: gtk::Button,
@@ -52,6 +55,7 @@ pub struct Pane {
     remove: gtk::Button,
     seen: RefCell<String>,
     warned: Cell<bool>,
+    wide: Cell<i32>,
 }
 
 fn button(label: &str, press: Press, heard: &Heard) -> gtk::Button {
@@ -68,7 +72,7 @@ fn wrapped(class: &str) -> gtk::Label {
     label
 }
 
-fn state(desk: &Desk) -> String {
+fn state(desk: &Desk, changing: bool) -> String {
     let Some(entry) = desk.on() else {
         return String::new();
     };
@@ -82,17 +86,18 @@ fn state(desk: &Desk) -> String {
         1 => said.push(t("1 change, not saved", &[])),
         _ => said.push(t("%d changes, not saved", &[&changes])),
     }
-    said.push(match (entry.yours, changes) {
-        (true, 0) => t("Yours, in %s", &[&entry.place()]),
-        (true, _) => t("Yours", &[]),
-        (_, 0) => t("What you change goes in a copy of your own", &[]),
-        (_, 1) => t("It goes in a copy of your own", &[]),
+    said.push(match (entry.yours, changing, changes) {
+        (true, _, 0) => t("Yours, in %s", &[&entry.place()]),
+        (true, ..) => t("Yours", &[]),
+        (_, false, _) => t("Came with SolanumOS", &[]),
+        (_, _, 0) => t("What you change goes in a copy of your own", &[]),
+        (_, _, 1) => t("It goes in a copy of your own", &[]),
         _ => t("They go in a copy of your own", &[]),
     });
     said.join(" · ")
 }
 
-fn told(desk: &Desk) -> (String, String) {
+fn told(desk: &Desk, changing: bool) -> (String, String) {
     if desk.making() {
         let help = "Pick a background, text and an accent. The rest is worked out from them, \
             and you can change any of it once it's made";
@@ -103,7 +108,7 @@ fn told(desk: &Desk) -> (String, String) {
     };
     let said = match &entry.wrong {
         Some(why) => why.clone(),
-        None => state(desk),
+        None => state(desk, changing),
     };
     (entry.label.clone(), said)
 }
@@ -122,7 +127,7 @@ impl Pane {
         let about = gtk::Box::new(gtk::Orientation::Horizontal, APART);
         about.append(&tile.area);
         about.append(&words);
-        let preview = Preview::new(ROOMY.0, ROOMY.1);
+        let preview = Preview::new(WIDE, WIDE * 3 / 4);
         let mark = Mark::new(Status::Warn);
         mark.widget().set_valign(gtk::Align::Center);
         let count = caption("", "help");
@@ -130,12 +135,16 @@ impl Pane {
         count.set_hexpand(true);
         let fix = button("Fix them all", Press::FixAll, &heard);
         fix.add_css_class("flat");
+        fix.set_halign(gtk::Align::Start);
         fix.set_valign(gtk::Align::Center);
-        let faults = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let told = gtk::Box::new(gtk::Orientation::Horizontal, BESIDE);
+        told.append(mark.widget());
+        told.append(&count);
+        let faults = gtk::Box::new(gtk::Orientation::Horizontal, BESIDE);
         faults.add_css_class("faults");
-        faults.append(mark.widget());
-        faults.append(&count);
+        faults.append(&told);
         faults.append(&fix);
+        let change = button("Change", Press::Change, &heard);
         let undo = button("Undo", Press::Undo, &heard);
         let save = button("Save", Press::Save, &heard);
         let copy = button("Copy", Press::Copy, &heard);
@@ -145,7 +154,7 @@ impl Pane {
         let even = Even::default();
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         buttons.set_layout_manager(Some(even.clone()));
-        for each in [&undo, &save, &copy, &export, &apply] {
+        for each in [&change, &undo, &save, &copy, &export, &apply] {
             buttons.append(each);
         }
         let remove = button("Move to the Trash", Press::Remove, &heard);
@@ -160,17 +169,22 @@ impl Pane {
         parts.append(&faults);
         parts.append(&buttons);
         parts.append(&remove);
+        let slide = Slide::new(&parts);
+        slide.widget().set_hexpand(true);
         Pane {
-            slide: Slide::new(&parts),
+            slide,
+            parts,
             tile,
             title,
             state,
             preview,
             faults,
+            told,
             mark,
             count,
             fix,
             even,
+            change,
             undo,
             save,
             copy,
@@ -179,12 +193,14 @@ impl Pane {
             remove,
             seen: RefCell::default(),
             warned: Cell::new(false),
+            wide: Cell::new(WIDE),
         }
     }
 
     fn buttons(&self) -> [&gtk::Button; MANY] {
         [
             &self.fix,
+            &self.change,
             &self.undo,
             &self.save,
             &self.copy,
@@ -194,10 +210,10 @@ impl Pane {
         ]
     }
 
-    fn trouble(&self, desk: &Desk) -> bool {
-        let trouble = desk.trouble();
-        let name = desk.on().map(|entry| entry.name.clone());
-        let name = name.unwrap_or_default();
+    fn trouble(&self, desk: &Desk, changing: bool) -> bool {
+        let trouble = desk.trouble().filter(|_| changing);
+        let name = desk.on().map(|entry| entry.name.as_str());
+        let name = name.filter(|_| changing).unwrap_or_default().to_string();
         if self.seen.replace(name.clone()) != name {
             self.warned.set(false);
         }
@@ -217,8 +233,17 @@ impl Pane {
         trouble.is_some() && desk.lines().iter().any(fixes)
     }
 
-    pub fn show(&self, desk: &Desk) -> bool {
-        let (title, said) = told(desk);
+    fn fold(&self) {
+        let wide = |part: &gtk::Widget| part.measure(gtk::Orientation::Horizontal, -1).1;
+        let whole = wide(self.told.upcast_ref()) + BESIDE + wide(self.fix.upcast_ref());
+        self.faults.set_orientation(match whole > self.wide.get() {
+            true => gtk::Orientation::Vertical,
+            false => gtk::Orientation::Horizontal,
+        });
+    }
+
+    pub fn show(&self, desk: &Desk, changing: bool) -> bool {
+        let (title, said) = told(desk, changing);
         self.title.set_text(&title);
         say(&self.state, &said);
         self.tile.show(desk.theme());
@@ -239,16 +264,19 @@ impl Pane {
         } else {
             self.save.remove_css_class("main");
         }
-        self.even.places(if making { PLACES - 1 } else { PLACES });
-        self.put([
-            self.trouble(desk),
-            changed,
-            making || changed,
-            fine && (yours || !changed),
-            fine && !changed,
+        self.even.places(if changing && !making { 3 } else { 2 });
+        let lost = self.put([
+            self.trouble(desk, changing),
+            fine && !changing,
+            changing && changed,
+            changing && (making || changed),
+            changing && fine && (yours || !changed),
+            changing && fine && !changed,
             desk.applies(),
             yours && !used,
-        ])
+        ]);
+        self.fold();
+        lost
     }
 
     fn put(&self, shown: [bool; MANY]) -> bool {
@@ -269,9 +297,11 @@ impl Pane {
         lost.is_some() && near.is_none()
     }
 
-    pub fn turn(&self, narrow: bool) {
-        let (wide, high) = if narrow { TIGHT } else { ROOMY };
+    pub fn turn(&self, column: i32, spare: i32, (wide, high): (i32, i32)) {
         self.preview.turn(wide, high);
+        self.parts.set_margin_end(spare.max(0));
+        self.wide.set(column);
+        self.fold();
     }
 
     pub fn scaled(&self) {

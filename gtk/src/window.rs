@@ -1,7 +1,8 @@
 mod keys;
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 
 use solanum_common::log;
 use solanum_common::look::Hints;
@@ -14,32 +15,40 @@ use themes_core::model::Told;
 
 use crate::ask::{Answer, ask};
 use crate::notice::Notice;
-use crate::pane::{Pane, Press};
+use crate::pane::{self, Pane, Press};
 use crate::row::Did;
 use crate::side::{Moved, Side};
-use crate::values::Values;
+use crate::values::{self, Values};
 
 const WIDE: i32 = 1180;
 const HIGH: i32 = 720;
-const ROOMY: i32 = 1000;
+const PANE: i32 = 440;
+const ROOMY: i32 = 528;
+const STEP: i32 = 40;
+const LEAST: i32 = 240;
+const AROUND: (f64, f64) = (184.0, 171.0);
+const DOTS: f64 = 96.0 * 1024.0;
+const DOT: i32 = 8;
+const SOON: Duration = Duration::from_millis(300);
 
 pub struct Window {
     window: gtk::ApplicationWindow,
-    content: gtk::Box,
+    left: gtk::Box,
     hints: Hints,
     side: Rc<Side>,
-    values: Values,
+    values: OnceCell<Values>,
     pane: Pane,
     notice: Notice,
     desk: RefCell<Desk>,
     wanted: RefCell<Option<String>>,
+    last: RefCell<String>,
     entered: Cell<bool>,
-    place: Cell<Option<&'static str>>,
+    changing: Cell<bool>,
     showing: Cell<bool>,
     asking: Cell<bool>,
-    narrow: Cell<bool>,
-    listing: Cell<bool>,
     away: Cell<bool>,
+    narrow: Cell<bool>,
+    size: Cell<(i32, i32)>,
 }
 
 fn heard<T: 'static>(window: &Weak<Window>, act: fn(&Rc<Window>, T)) -> impl Fn(T) + use<T> {
@@ -67,26 +76,24 @@ impl Window {
         let window = gtk::ApplicationWindow::new(app);
         window.set_title(Some(&t("Themes", &[])));
         window.set_default_size(WIDE, HIGH);
-        let window = Rc::new_cyclic(|own| {
-            let did = heard(own, |window, (key, did)| window.did(key, did));
-            Window {
-                window,
-                content: gtk::Box::new(gtk::Orientation::Vertical, 0),
-                hints: Hints::new(),
-                side: Side::new(heard(own, Window::moved)),
-                values: Values::new(move |key, what| did((key, what))),
-                pane: Pane::new(heard(own, Window::pressed)),
-                notice: Notice::new(),
-                desk: RefCell::new(desk),
-                wanted: RefCell::default(),
-                entered: Cell::new(false),
-                place: Cell::new(None),
-                showing: Cell::new(false),
-                asking: Cell::new(false),
-                narrow: Cell::new(false),
-                listing: Cell::new(true),
-                away: Cell::new(false),
-            }
+        let window = Rc::new_cyclic(|own| Window {
+            window,
+            left: gtk::Box::new(gtk::Orientation::Horizontal, 0),
+            hints: Hints::new(),
+            side: Side::new(heard(own, Window::moved)),
+            values: OnceCell::new(),
+            pane: Pane::new(heard(own, Window::pressed)),
+            notice: Notice::new(),
+            desk: RefCell::new(desk),
+            wanted: RefCell::default(),
+            last: RefCell::default(),
+            entered: Cell::new(false),
+            changing: Cell::new(false),
+            showing: Cell::new(false),
+            asking: Cell::new(false),
+            away: Cell::new(false),
+            narrow: Cell::new(false),
+            size: Cell::new((WIDE, HIGH)),
         });
         window.lay_out();
         window.listen();
@@ -94,31 +101,45 @@ impl Window {
     }
 
     fn lay_out(&self) {
+        self.left.append(&self.side.root);
+        self.left.set_hexpand(false);
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         body.add_css_class("sides");
         body.set_vexpand(true);
-        body.append(self.values.slide.widget());
+        body.append(&self.left);
         body.append(self.pane.slide.widget());
-        self.content.add_css_class("content");
-        self.content.set_hexpand(true);
-        for part in [
-            body.upcast_ref(),
-            self.notice.root.upcast_ref(),
-            self.hints.widget().upcast_ref::<gtk::Widget>(),
-        ] {
-            self.content.append(part);
-        }
-        let parts = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        parts.add_css_class("frame");
-        parts.append(&self.side.root);
-        parts.append(&self.content);
+        let parts = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        parts.append(&body);
+        parts.append(&self.notice.root);
+        parts.append(self.hints.widget());
         let room = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::External)
             .vscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_width(true)
+            .hexpand(true)
             .child(&parts)
             .build();
-        self.window.set_child(Some(&room));
+        let whole = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        whole.append(&room);
+        self.window.set_child(Some(&whole));
+    }
+
+    fn values(self: &Rc<Self>) -> &Values {
+        self.values.get_or_init(|| {
+            let own = Rc::downgrade(self);
+            let did = heard(&own, |window, (key, did)| window.did(key, did));
+            let values = Values::new(move |key, what| did((key, what)));
+            let back = Rc::downgrade(self);
+            values.back.connect_clicked(move |_| {
+                if let Some(window) = back.upgrade() {
+                    window.choose();
+                }
+            });
+            values.turn(self.narrow.get());
+            values.root.set_visible(false);
+            self.left.append(&values.root);
+            values
+        })
     }
 
     fn listen(self: &Rc<Self>) {
@@ -129,8 +150,7 @@ impl Window {
         });
         let window = Rc::downgrade(self);
         self.window.connect_focus_widget_notify(move |_| {
-            let window = window.upgrade();
-            window.iter().for_each(|window| window.hint());
+            window.upgrade().iter().for_each(|window| window.hint());
         });
         let window = Rc::downgrade(self);
         self.window.connect_is_active_notify(move |own| {
@@ -146,64 +166,118 @@ impl Window {
             };
             let scaled = window.clone();
             surface.connect_scale_notify(move |_| {
-                let window = scaled.upgrade();
-                window.iter().for_each(|window| {
+                scaled.upgrade().iter().for_each(|window| {
                     window.side.scaled();
                     window.pane.scaled();
                 });
             });
             let window = window.clone();
-            surface.connect_layout(move |_, wide, _| {
+            surface.connect_layout(move |_, wide, high| {
                 let window = window.clone();
                 glib::idle_add_local_once(move || {
                     let window = window.upgrade();
-                    window.iter().for_each(|window| window.turn(wide < ROOMY));
+                    window.iter().for_each(|window| window.turn(wide, high));
                 });
+            });
+        });
+        let window = Rc::downgrade(self);
+        let settings = self.window.settings();
+        settings.connect_gtk_xft_dpi_notify(move |_| {
+            let window = window.clone();
+            glib::idle_add_local_once(move || {
+                window.upgrade().iter().for_each(|window| window.fit());
             });
         });
         self.listen_to_keys();
     }
 
-    fn turn(self: &Rc<Self>, narrow: bool) {
-        if self.narrow.replace(narrow) == narrow {
+    fn turn(self: &Rc<Self>, wide: i32, high: i32) {
+        self.size.set((wide, high));
+        let narrow = wide < values::WIDE + PANE;
+        if self.narrow.replace(narrow) != narrow {
+            self.class("narrow", narrow);
+            if let Some(values) = self.values.get() {
+                values.turn(narrow);
+            }
+            self.refresh();
+        }
+        self.fit();
+    }
+
+    fn fit(&self) {
+        let (wide, high) = self.size.get();
+        let side = self.left.measure(gtk::Orientation::Horizontal, -1).0;
+        let room = wide - side;
+        let edges = if room < ROOMY { STEP } else { STEP + 8 };
+        let steps = |size: i32, most: i32| (size / STEP * STEP).clamp(LEAST, most);
+        let column = steps(room - edges, pane::WIDE);
+        let tall = high - self.around();
+        let preview = steps(tall * 8 / 5, column);
+        let tall = tall.clamp(preview * 5 / 8, preview * 4 / 5) / DOT * DOT;
+        self.pane
+            .turn(column, room - edges - column, (preview, tall));
+        self.class("tight", room < ROOMY);
+    }
+
+    fn around(&self) -> i32 {
+        let dots = f64::from(self.window.settings().gtk_xft_dpi());
+        let text = if dots > 0.0 { dots / DOTS } else { 1.0 };
+        (AROUND.0 + AROUND.1 * text) as i32
+    }
+
+    fn class(&self, class: &str, on: bool) {
+        if on {
+            self.window.add_css_class(class);
+        } else {
+            self.window.remove_css_class(class);
+        }
+    }
+
+    fn part(self: &Rc<Self>, changing: bool) {
+        if self.changing.replace(changing) == changing {
             return;
         }
-        if narrow {
-            self.window.add_css_class("narrow");
+        if changing {
+            self.values().root.set_visible(true);
+            self.side.root.set_visible(false);
         } else {
-            self.window.remove_css_class("narrow");
+            self.side.root.set_visible(true);
+            self.values().root.set_visible(false);
         }
-        self.pane.turn(narrow);
-        self.values.turn(narrow);
-        self.part();
+        self.fit();
+    }
+
+    fn choose(self: &Rc<Self>) {
+        self.desk.borrow_mut().leave_new();
+        self.part(false);
         self.refresh();
+        self.side.enter();
     }
 
-    fn part(&self) {
-        let (narrow, listing) = (self.narrow.get(), self.listing.get());
-        self.side.root.set_hexpand(narrow);
-        self.side.root.set_visible(!narrow || listing);
-        self.content.set_visible(!narrow || !listing);
-    }
-
-    fn to_side(&self) -> bool {
-        self.listing.set(true);
-        self.part();
-        self.side.enter()
-    }
-
-    fn to_values(&self, key: Option<&str>) -> bool {
-        self.listing.set(false);
-        self.part();
-        self.values.enter(key)
+    fn change(self: &Rc<Self>) {
+        let again = {
+            let desk = self.desk.borrow();
+            if desk.lines().is_empty() {
+                return;
+            }
+            let on = desk.on().filter(|_| !desk.making());
+            on.is_some_and(|entry| entry.name == *self.last.borrow())
+        };
+        if !again {
+            self.values().start();
+        }
+        self.part(true);
+        self.refresh();
+        self.values().enter(None);
     }
 
     pub fn come(self: &Rc<Self>, name: Option<String>) {
         self.desk.borrow_mut().stay();
         self.away.set(false);
         if let Some(name) = &name {
+            self.part(false);
             self.act(|desk| desk.go(name));
-            self.to_side();
+            self.side.enter();
         }
         self.wanted.replace(name);
         self.window.present();
@@ -211,27 +285,44 @@ impl Window {
 
     fn told(self: &Rc<Self>, told: Told) {
         let shelf = matches!(told, Told::Shelf(_));
-        {
+        let moved = {
             let mut desk = self.desk.borrow_mut();
+            let on = |desk: &Desk| desk.on().map(|entry| entry.name.clone());
+            let before = on(&desk);
             desk.told(told);
             let wanted = self.wanted.borrow_mut().take_if(|_| shelf);
             if let Some(name) = wanted {
                 desk.go(&name);
             }
+            before.is_some() && before != on(&desk) && !desk.making()
+        };
+        if moved && shelf && self.changing.get() {
+            self.choose();
+        } else {
+            self.refresh();
         }
-        self.refresh();
         if shelf && !self.entered.replace(true) {
-            self.to_side();
+            self.side.enter();
+            self.ready();
         }
-        let (gone, leaving) = {
+        let (over, leaving) = {
             let desk = self.desk.borrow();
             (desk.gone(), desk.leaving())
         };
-        if gone {
+        if over {
             self.window.destroy();
         } else if !leaving && self.away.take() {
             self.window.present();
         }
+    }
+
+    fn ready(self: &Rc<Self>) {
+        let window = Rc::downgrade(self);
+        glib::timeout_add_local_once(SOON, move || {
+            window.upgrade().iter().for_each(|window| {
+                window.values();
+            });
+        });
     }
 
     fn act<R>(self: &Rc<Self>, act: impl FnOnce(&mut Desk) -> R) -> R {
@@ -244,19 +335,32 @@ impl Window {
         if self.showing.replace(true) {
             return;
         }
+        let changing = self.changing.get();
         let lost = {
             let desk = self.desk.borrow();
             self.side.show(&desk);
-            self.values.show(&desk);
+            if changing {
+                self.values().show(&desk);
+                let on = desk.on().filter(|_| !desk.making());
+                self.last
+                    .replace(on.map(|entry| entry.name.clone()).unwrap_or_default());
+            }
             self.notice.show(desk.notice.as_ref());
-            self.pane.show(&desk)
+            self.pane.show(&desk, changing)
         };
         self.showing.set(false);
         if lost {
-            self.to_side();
+            self.settle();
         }
         self.hint();
         self.ask();
+    }
+
+    fn settle(self: &Rc<Self>) -> bool {
+        match self.changing.get() {
+            true => self.values().enter(None),
+            false => self.side.enter(),
+        }
     }
 
     fn ask(self: &Rc<Self>) {
@@ -315,31 +419,33 @@ impl Window {
     fn moved(self: &Rc<Self>, moved: Moved) {
         match moved {
             Moved::Picked(name) => self.act(|desk| desk.go(&name)),
-            Moved::Entered if self.narrow.get() => {
-                self.to_values(self.place.get());
-            }
             Moved::Entered => {}
-            Moved::Searched(text) => self.act(|desk| desk.query = text),
             Moved::Leave => self.leave(),
-            Moved::New => self.start_new(),
+            Moved::Searched(text) => self.act(|desk| desk.query = text),
+            Moved::New => {
+                self.desk.borrow_mut().start_new();
+                self.change();
+            }
             Moved::Import => self.act(Desk::import),
         }
     }
 
     fn pressed(self: &Rc<Self>, press: Press) {
-        self.act(|desk| match press {
-            Press::Apply => desk.apply(),
-            Press::Save => desk.save(),
-            Press::Copy => desk.copy(),
-            Press::Export => desk.export(),
-            Press::Remove => desk.remove(),
-            Press::Undo => {
+        let act: fn(&mut Desk) = match press {
+            Press::Change => return self.change(),
+            Press::Apply => Desk::apply,
+            Press::Save => Desk::save,
+            Press::Copy => Desk::copy,
+            Press::Export => Desk::export,
+            Press::Remove => Desk::remove,
+            Press::Undo => |desk| {
                 desk.undo();
-            }
-            Press::FixAll => {
+            },
+            Press::FixAll => |desk| {
                 desk.fix_all();
-            }
-        });
+            },
+        };
+        self.act(act);
     }
 
     fn did(self: &Rc<Self>, key: &'static str, did: Did) {
@@ -368,25 +474,14 @@ impl Window {
         }
     }
 
-    fn start_new(self: &Rc<Self>) {
-        self.act(Desk::start_new);
-        self.values.refresh_heads();
-        self.to_values(None);
-    }
-
     fn leave(self: &Rc<Self>) {
-        let searched = !self.desk.borrow().query.is_empty();
-        if self.side.searching() || (searched && self.side.held()) {
-            self.side.search.set_text("");
-            self.to_side();
-        } else if self.desk.borrow_mut().leave_new() {
-            self.refresh();
-            self.values.refresh_heads();
-            self.to_side();
-        } else if self.side.held() {
+        if self.changing.get() {
+            self.choose();
+        } else if self.desk.borrow().query.is_empty() {
             self.window.close();
         } else {
-            self.to_side();
+            self.side.search.set_text("");
+            self.side.enter();
         }
     }
 }

@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::rc::Rc;
 
 use solanum_common::look::gtk::prelude::*;
@@ -11,11 +12,16 @@ use crate::label::caption;
 use crate::row::{Did, Row};
 
 const FAR: i32 = 10;
+pub const WIDE: i32 = 440;
+const NARROW: i32 = 256;
 
 pub struct Values {
-    pub slide: Slide,
+    pub root: gtk::Box,
+    pub back: gtk::Button,
+    slide: Slide,
     list: gtk::ListBox,
     rows: Vec<Rc<Row>>,
+    place: Cell<Option<&'static str>>,
 }
 
 fn section(row: &gtk::ListBoxRow) -> Option<&'static Field> {
@@ -74,32 +80,56 @@ impl Values {
                 row.activate();
             }
         });
+        let back = gtk::Button::with_label(&format!("‹ {}", t("Themes", &[])));
+        back.add_css_class("flat");
+        back.add_css_class("back");
+        back.set_halign(gtk::Align::Start);
+        back.update_property(&[gtk::accessible::Property::Label(&t("Themes", &[]))]);
         let slide = Slide::new(&list);
-        slide.widget().set_hexpand(true);
         let own = list.downgrade();
         slide.stop_at(move |slide| {
             let list = own.upgrade();
             list.map_or_else(Stops::default, |list| stops(slide, &list))
         });
-        Values { slide, list, rows }
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        root.add_css_class("side");
+        root.append(&back);
+        root.append(slide.widget());
+        let values = Values {
+            root,
+            back,
+            slide,
+            list,
+            rows,
+            place: Cell::new(None),
+        };
+        values.turn(false);
+        values
     }
 
     pub fn turn(&self, narrow: bool) {
+        let wide = if narrow { NARROW } else { WIDE };
+        self.root.set_size_request(wide, -1);
         self.rows.iter().for_each(|row| row.turn(narrow));
     }
 
     pub fn show(&self, desk: &Desk) {
         let lines = desk.lines();
+        let mut turned = false;
         for row in &self.rows {
             let line = lines.iter().find(|line| line.field == row.field);
-            if row.root.is_visible() != line.is_some() {
+            if row.root.get_visible() != line.is_some() {
                 row.root.set_visible(line.is_some());
+                turned = true;
             }
             if let Some(line) = line {
                 row.show(line, desk.options(row.field.key));
             }
         }
-        self.slide.widget().set_visible(!lines.is_empty());
+        if turned {
+            let list = self.list.clone();
+            glib::idle_add_local_once(move || list.invalidate_headers());
+        }
     }
 
     fn focus(&self) -> Option<gtk::Widget> {
@@ -116,8 +146,22 @@ impl Values {
         self.held().filter(|row| row.typing())
     }
 
+    pub fn mark(&self) {
+        if let Some(held) = self.held() {
+            self.place.set(Some(held.field.key));
+        }
+        let place = self.place.get();
+        for row in &self.rows {
+            if Some(row.field.key) == place {
+                row.root.add_css_class("on");
+            } else {
+                row.root.remove_css_class("on");
+            }
+        }
+    }
+
     fn visible(&self) -> Vec<&Rc<Row>> {
-        let rows = self.rows.iter().filter(|row| row.root.is_visible());
+        let rows = self.rows.iter().filter(|row| row.root.get_visible());
         rows.collect()
     }
 
@@ -152,15 +196,16 @@ impl Values {
         self.step(if down { FAR } else { -FAR });
     }
 
+    pub fn start(&self) {
+        self.place.set(None);
+        self.slide.to(0.0);
+    }
+
     pub fn enter(&self, key: Option<&str>) -> bool {
         let rows = self.visible();
+        let key = key.or(self.place.get());
         let wanted = rows.iter().position(|row| Some(row.field.key) == key);
         self.reach(&rows, wanted.unwrap_or(0));
         !rows.is_empty()
-    }
-
-    pub fn refresh_heads(&self) {
-        let list = self.list.clone();
-        glib::idle_add_local_once(move || list.invalidate_headers());
     }
 }
