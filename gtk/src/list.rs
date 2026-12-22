@@ -37,6 +37,7 @@ pub enum Way {
 struct Item {
     root: gtk::Box,
     name: String,
+    label: String,
     group: &'static str,
     yours: bool,
     tile: Tile,
@@ -89,6 +90,7 @@ impl Item {
         Item {
             root,
             name: entry.name.clone(),
+            label: entry.label.to_lowercase(),
             group: entry.group(),
             yours: entry.yours,
             tile,
@@ -132,6 +134,10 @@ impl Item {
 
     fn shown(&self) -> bool {
         self.root.get_visible()
+    }
+
+    fn begins(&self, words: &str) -> bool {
+        format!(" {}", self.label).contains(&format!(" {words}"))
     }
 }
 
@@ -382,6 +388,20 @@ impl List {
 
     pub fn picks(&self) -> bool {
         self.on(&self.rows()).is_some()
+    }
+
+    pub fn best(&self, words: &str) -> Option<String> {
+        let items = self.items.borrow();
+        let shown: Vec<&Item> = items.iter().filter(|item| item.shown()).collect();
+        let picked = self.picked.borrow();
+        let now = shown.iter().find(|item| item.name == *picked);
+        let begins = |item: &&&Item| item.begins(words);
+        let best = now
+            .filter(begins)
+            .or_else(|| shown.iter().find(begins))
+            .or(now)
+            .or(shown.first())?;
+        Some(best.name.clone())
     }
 
     fn beside(&self, rows: &[(String, gtk::Box)], now: usize, way: Way) -> Option<usize> {

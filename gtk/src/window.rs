@@ -44,6 +44,7 @@ pub struct Window {
     desk: RefCell<Desk>,
     wanted: RefCell<Option<String>>,
     last: RefCell<String>,
+    from: RefCell<Option<String>>,
     entered: Cell<bool>,
     changing: Cell<bool>,
     showing: Cell<bool>,
@@ -89,6 +90,7 @@ impl Window {
             desk: RefCell::new(desk),
             wanted: RefCell::default(),
             last: RefCell::default(),
+            from: RefCell::default(),
             entered: Cell::new(false),
             changing: Cell::new(false),
             showing: Cell::new(false),
@@ -99,6 +101,7 @@ impl Window {
         });
         window.lay_out();
         window.listen();
+        window.catch(true);
         Some(window)
     }
 
@@ -261,7 +264,13 @@ impl Window {
             self.side.root.set_visible(true);
             self.values().root.set_visible(false);
         }
+        self.catch(!changing);
         self.fit();
+    }
+
+    fn catch(&self, letters: bool) {
+        let from = letters.then_some(&self.window);
+        self.side.search.set_key_capture_widget(from);
     }
 
     fn choose(self: &Rc<Self>) {
@@ -436,12 +445,44 @@ impl Window {
     fn moved(self: &Rc<Self>, moved: Moved) {
         match moved {
             Moved::Picked(name) => self.act(|desk| desk.go(&name)),
-            Moved::Searched(text) => self.act(|desk| desk.query = text),
+            Moved::Searched(text) => self.search(text),
             Moved::New => {
                 self.desk.borrow_mut().start_new();
                 self.change();
             }
             Moved::Import => self.act(Desk::import),
+        }
+    }
+
+    fn search(self: &Rc<Self>, text: String) {
+        let on = {
+            let desk = self.desk.borrow();
+            desk.on().map(|entry| entry.name.clone())
+        };
+        if text.is_empty() {
+            self.from.take();
+        } else if self.desk.borrow().query.is_empty() {
+            self.from.replace(on.clone());
+        }
+        let words = text.to_lowercase();
+        self.act(|desk| desk.query = text);
+        let best = self.side.list.best(&words);
+        let next = best.clone().or_else(|| self.from.borrow().clone());
+        if let Some(name) = next.filter(|next| Some(next) != on.as_ref()) {
+            self.act(|desk| desk.go(&name));
+        }
+        let search = &self.side.search;
+        if !words.is_empty() && !self.side.searching() {
+            search.grab_focus();
+            search.set_position(-1);
+        }
+        if best.is_some_and(|best| Some(best) != on) {
+            let desk = self.desk.borrow();
+            let label = desk.on().map(|entry| entry.label.as_str());
+            search.announce(
+                label.unwrap_or_default(),
+                gtk::AccessibleAnnouncementPriority::Medium,
+            );
         }
     }
 
