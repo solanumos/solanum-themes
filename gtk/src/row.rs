@@ -38,6 +38,7 @@ pub struct Row {
     swatch: Swatch,
     changed: gtk::Label,
     help: gtk::Label,
+    trouble: gtk::Label,
     mark: Mark,
     reading: gtk::Label,
     state: gtk::Label,
@@ -94,8 +95,12 @@ impl Row {
         let help = caption("", "help");
         help.set_wrap(true);
         let mark = Mark::new(Status::Warn);
+        let trouble = caption("", "trouble");
+        trouble.set_wrap(true);
+        let reading = caption("", "detail");
         let title = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         title.append(&name);
+        title.append(&reading);
         title.append(mark.widget());
         title.append(&changed);
         let fix = gtk::Button::builder()
@@ -108,8 +113,8 @@ impl Row {
         text.set_valign(gtk::Align::Center);
         text.append(&title);
         text.append(&help);
+        text.append(&trouble);
         text.append(&fix);
-        let reading = caption("", "reading");
         let state = caption("", "word");
         let control = control(field);
         control.widget().set_valign(gtk::Align::Center);
@@ -117,7 +122,6 @@ impl Row {
         swatch.area.set_visible(field.kind == Kind::Colour);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         line.append(&text);
-        line.append(&reading);
         line.append(&state);
         line.append(&swatch.area);
         line.append(control.widget());
@@ -133,6 +137,7 @@ impl Row {
             swatch,
             changed,
             help,
+            trouble,
             mark,
             reading,
             state,
@@ -308,13 +313,11 @@ impl Row {
         };
         say(&self.changed, &changed);
         let fault = line.fault.as_ref();
-        let reading = line.reading.filter(|_| fault.is_none());
-        let reading = reading.map(|reading| reading.shown());
+        let reading = line.reading.map(|reading| reading.shown());
         say(&self.reading, &reading.unwrap_or_default());
         self.mark.widget().set_visible(fault.is_some());
-        let help = t(self.field.help, &[]);
-        self.help
-            .set_text(fault.map_or(help.as_str(), |fault| fault.text.as_str()));
+        self.help.set_text(&t(self.field.help, &[]));
+        say(&self.trouble, fault.map_or("", |fault| fault.text.as_str()));
         let fix = fault.and_then(|fault| fault.fix.as_deref());
         self.fix.set_visible(fix.is_some());
         if let Some(fix) = fix {
@@ -331,6 +334,7 @@ impl Row {
             said.push(t("Changed", &[]));
         }
         said.push(self.help.text().to_string());
+        said.extend(line.fault.as_ref().map(|fault| fault.text.clone()));
         let said = said.join(". ");
         self.root
             .update_property(&[gtk::accessible::Property::Description(&said)]);
