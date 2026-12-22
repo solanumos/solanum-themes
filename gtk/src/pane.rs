@@ -153,6 +153,9 @@ impl Pane {
             (false, true) => "Save",
             (false, false) => "Save a copy",
         };
+        let held = [&self.undo, &self.save, &self.apply]
+            .into_iter()
+            .find(|each| each.has_focus());
         self.save.set_label(&t(word, &[]));
         self.save.set_sensitive(making || changed);
         self.undo.set_sensitive(making || changed);
@@ -161,6 +164,9 @@ impl Pane {
         }
         let new = on.is_some_and(|entry| changed || desk.current() != entry.name);
         self.apply.set_sensitive(new);
+        if held.is_some_and(|each| !each.is_sensitive()) {
+            self.copy.grab_focus();
+        }
         self.remove.set_visible(yours && !making);
         self.login.set_visible(desk.login().is_some());
         let follows = desk.login() == Some(true);
