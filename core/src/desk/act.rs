@@ -52,7 +52,11 @@ fn question(asks: Asks, text: &str, value: &str, then: Then) -> Question {
         Then::Remove => "Move to the Trash",
         Then::Leave => "Close without saving",
         Then::Over(_) => "Write over it",
-        _ => "OK",
+        Then::Copy { apply: true } => "Save and apply",
+        Then::Copy { apply: false } => "Save the copy",
+        Then::Make => "Make it",
+        Then::Import | Then::ImportAs(_) => "Import",
+        Then::Export => "Export",
     };
     Question {
         asks,
@@ -128,7 +132,7 @@ impl Desk {
         let value = free(if entry.yours { &entry.label } else { &own });
         let text = match entry.yours {
             true => "Name the copy of %s",
-            false => "%s stays as it is. Name your own copy",
+            false => "Name your own copy. %s stays as it is",
         };
         let text = t(text, &[&entry.label]);
         self.asked = Some(question(Asks::Name, &text, &value, Then::Copy { apply }));

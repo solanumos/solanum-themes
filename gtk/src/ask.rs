@@ -53,9 +53,11 @@ pub fn ask(
 ) {
     let text = &question.text;
     match question.asks {
-        Asks::Name => look::input(window, text, &question.value, move |name| {
-            answered(name.map(Answer::Text));
-        }),
+        Asks::Name => {
+            look::input_as(window, text, &question.value, &question.go, move |name| {
+                answered(name.map(Answer::Text));
+            });
+        }
         Asks::Sure => look::choose(window, text, &[&question.go], move |at| {
             answered(at.map(|_| Answer::Text(String::new())));
         }),
