@@ -398,13 +398,22 @@ fn head(desk: &Desk) -> (String, String) {
     let Some(entry) = desk.on() else {
         return (t("Themes", &[]), String::new());
     };
-    let help = match &entry.wrong {
-        Some(why) => why.clone(),
-        None if entry.yours => t("Yours, in %s", &[&entry.place()]),
-        None => t(
-            "It came with Solanum and stays as it is: what you change goes in a copy of your own",
+    if let Some(why) = &entry.wrong {
+        return (entry.label.clone(), why.clone());
+    }
+    let mut help = Vec::new();
+    if desk.current() == entry.name {
+        help.push(t("In use", &[]));
+    }
+    if desk.changes(&entry.name) > 0 {
+        help.push(t("Not saved", &[]));
+    }
+    help.push(match entry.yours {
+        true => t("Yours, in %s", &[&entry.place()]),
+        false => t(
+            "Came with SolanumOS, so what you change goes in a copy of your own",
             &[],
         ),
-    };
-    (entry.label.clone(), help)
+    });
+    (entry.label.clone(), help.join(" · "))
 }
