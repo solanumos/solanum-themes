@@ -113,6 +113,7 @@ impl Pane {
         parts.append(&login);
         let root = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
+            .overlay_scrolling(false)
             .hexpand(false)
             .child(&parts)
             .build();

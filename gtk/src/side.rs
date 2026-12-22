@@ -129,6 +129,7 @@ impl Side {
         empty.set_visible(false);
         let room = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
+            .overlay_scrolling(false)
             .vexpand(true)
             .child(&list)
             .build();
