@@ -89,7 +89,7 @@ impl Window {
             return false;
         }
         if held.contains(ModifierType::CONTROL_MASK) {
-            return self.control(key);
+            return !self.side.searching() && self.control(key);
         }
         let pressed = focus.is_some_and(|focus| focus.is::<gtk::Button>());
         match key {
