@@ -1,5 +1,6 @@
 mod aurora;
 mod bauhaus;
+mod bloom;
 pub mod burst;
 mod city;
 mod colours;
@@ -35,7 +36,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, HEIGHT, render};
 
-pub const STYLES: [&str; 19] = [
+pub const STYLES: [&str; 20] = [
     "contours",
     "cubes",
     "tiles",
@@ -55,10 +56,11 @@ pub const STYLES: [&str; 19] = [
     "rings",
     "layers",
     "sand",
+    "bloom",
 ];
 
-const FLAT: [&str; 9] = [
-    "sky", "sea", "planet", "orbits", "aurora", "city", "rings", "layers", "sand",
+const FLAT: [&str; 10] = [
+    "sky", "sea", "planet", "orbits", "aurora", "city", "rings", "layers", "sand", "bloom",
 ];
 
 pub const LARGEST: usize = 8192;
@@ -80,6 +82,7 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "dither" => Box::new(dither::paint(colours, n, at)),
         "bauhaus" => Box::new(bauhaus::paint(colours, n, at)),
         "aurora" => Box::new(aurora::paint(colours, n, at)),
+        "bloom" => Box::new(bloom::paint(colours, n, at)),
         "city" => Box::new(city::paint(colours, n, at)),
         "layers" => Box::new(layers::paint(colours, n, at)),
         "orbits" => Box::new(orbits::paint(colours, n, at)),
