@@ -52,8 +52,8 @@ fit, stretch, centre or tile. --list names the pictures next goes through,
 
 draw draws one in the theme's colours, in STYLE or in one picked at random:
 contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus,
-burst, sky, sea, planet, orbits, aurora or city. keep keeps the drawing in
-yours for the current theme. colour makes the wallpaper one colour, the
+burst, sky, sea, planet, orbits, aurora, city or rings. keep keeps the drawing
+in yours for the current theme. colour makes the wallpaper one colour, the
 theme's background unless you name another: one like #1e1e2e, or one of the
 theme's by name, such as accent. With two it runs from the first at the top to
 the second at the bottom, as gradient does, from the background to the accent
@@ -249,7 +249,7 @@ fn style(word: Option<&str>, from: &[&str]) -> Result<String, Failure> {
     match word {
         Some(word) if STYLES.contains(&word) => Ok(word.to_string()),
         Some(word) => Err(Failure::Usage(t(
-            "%s isn't a style: give contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus, burst, sky, sea, planet, orbits, aurora or city",
+            "%s isn't a style: give contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus, burst, sky, sea, planet, orbits, aurora, city or rings",
             &[&word],
         ))),
         None => Ok(from[random() as usize % from.len()].to_string()),
