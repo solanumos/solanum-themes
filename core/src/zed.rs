@@ -2,6 +2,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 
+use serde_json::Value;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
@@ -88,6 +89,11 @@ fn sum(data: &[u8]) -> String {
     format!("{hash:016x}\n")
 }
 
+fn made(data: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(data)
+        .is_ok_and(|theme| theme["name"] == "Solanum" && theme["author"] == "Solanum")
+}
+
 fn theme() -> Option<String> {
     let data = match atomic::read(&filled("zed.json"), 1 << 20) {
         Ok(data) => data,
@@ -104,7 +110,7 @@ fn theme() -> Option<String> {
     let last = atomic::read_text(&mark, 64).ok();
     let free = ours(&path)
         || match &now {
-            Ok(now) => last == Some(sum(now)),
+            Ok(now) => last.map_or_else(|| made(now), |last| last == sum(now)),
             Err(error) => error.kind() == io::ErrorKind::NotFound && !link,
         };
     if !free {
