@@ -101,7 +101,7 @@ impl Side {
 
     pub fn show(&self, desk: &Desk) {
         self.list.show(desk);
-        let nothing = desk.entries().is_empty() && !desk.query.is_empty();
+        let nothing = !desk.all().is_empty() && desk.entries().is_empty();
         let nothing = nothing.then(|| {
             t(
                 "No theme matches %s. Press Esc to clear the search",

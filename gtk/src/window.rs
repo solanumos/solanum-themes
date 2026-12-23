@@ -107,6 +107,7 @@ impl Window {
         window.watch();
         window.catch(true);
         window.side.list.wait();
+        window.refresh();
         Some(window)
     }
 
