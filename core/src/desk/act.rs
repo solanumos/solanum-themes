@@ -170,13 +170,20 @@ impl Desk {
 
     pub fn go_back(&mut self) {
         let before = match self.setting {
-            Some(_) => self.shelf.find(&self.shelf.current),
-            None => self.before(),
+            Some(_) => Some(self.shelf.current.clone()),
+            None => self.before.clone(),
         };
-        let Some(name) = before.map(|entry| entry.name.clone()) else {
+        let Some(name) = before else {
             let text = t("No other theme was in use since this window opened", &[]);
             return self.say(Status::NotRun, text);
         };
+        if self.shelf.find(&name).is_none() {
+            let text = t(
+                "%s, the theme before, isn't there any more",
+                &[&store::pretty(&name)],
+            );
+            return self.say(Status::Warn, text);
+        }
         if self.setting.is_some() || !self.busy() {
             self.go(&name);
             self.set_in(&name);
