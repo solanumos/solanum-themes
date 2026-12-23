@@ -8,6 +8,7 @@ mod cubes;
 mod dither;
 mod dots;
 mod hexagons;
+mod layers;
 mod life;
 mod logo;
 mod noise;
@@ -33,7 +34,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, HEIGHT, render};
 
-pub const STYLES: [&str; 17] = [
+pub const STYLES: [&str; 18] = [
     "contours",
     "cubes",
     "tiles",
@@ -51,9 +52,12 @@ pub const STYLES: [&str; 17] = [
     "aurora",
     "city",
     "rings",
+    "layers",
 ];
 
-const FLAT: [&str; 7] = ["sky", "sea", "planet", "orbits", "aurora", "city", "rings"];
+const FLAT: [&str; 8] = [
+    "sky", "sea", "planet", "orbits", "aurora", "city", "rings", "layers",
+];
 
 pub const LARGEST: usize = 8192;
 
@@ -75,6 +79,7 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "bauhaus" => Box::new(bauhaus::paint(colours, n, at)),
         "aurora" => Box::new(aurora::paint(colours, n, at)),
         "city" => Box::new(city::paint(colours, n, at)),
+        "layers" => Box::new(layers::paint(colours, n, at)),
         "orbits" => Box::new(orbits::paint(colours, n, at)),
         "planet" => Box::new(planet::paint(colours, n, at)),
         "rings" => Box::new(rings::paint(colours, n, at)),
