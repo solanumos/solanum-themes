@@ -10,6 +10,8 @@ use crate::legacy;
 use crate::palette::KEYS;
 
 pub const SIZES: RangeInclusive<f64> = 6.0..=96.0;
+const LARGEST: u64 = 64 << 10;
+const MANY: usize = 512;
 
 pub fn folders() -> [PathBuf; 2] {
     [paths::yours("themes"), paths::package("themes")]
@@ -84,11 +86,16 @@ pub fn read(name: &str) -> Result<Theme, String> {
             &[&pretty(name)],
         ));
     };
-    let file = folder.join("theme.toml");
-    if !file.is_file() {
+    let [new, old] = ["theme.toml", "colors.toml"].map(|file| folder.join(file));
+    let file = if new.is_file() { &new } else { &old };
+    if fs::metadata(file).is_ok_and(|info| info.len() > LARGEST) {
+        let most = LARGEST >> 10;
+        return Err(t("%s is bigger than %d KB", &[&file.display(), &most]));
+    }
+    if *file == old {
         return legacy::read(&folder);
     }
-    Theme::load(&file).map_err(|error| error.to_string())
+    Theme::load(file).map_err(|error| error.to_string())
 }
 
 pub fn written(theme: &Theme, others: &[&str]) -> String {
@@ -148,8 +155,12 @@ pub fn wrong(standard: &Theme, key: &str, value: &str) -> Option<String> {
 }
 
 pub fn merged(file: &Theme) -> Result<Theme, String> {
+    let keys = file.keys();
+    if keys.len() > MANY {
+        return Err(t("theme.toml holds more than %d values", &[&MANY]));
+    }
     let mut theme = Theme::default();
-    for key in file.keys() {
+    for key in keys {
         if let Some(value) = file.value(key) {
             theme.set(key, value).map_err(|error| error.to_string())?;
         }
