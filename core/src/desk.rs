@@ -178,7 +178,8 @@ impl Desk {
         let Some(entry) = self.on().filter(|entry| entry.wrong.is_none()) else {
             return false;
         };
-        let used = self.current() == entry.name;
+        let asked = self.next.as_deref().or(self.setting.as_deref());
+        let used = asked.unwrap_or(self.current()) == entry.name;
         !self.new && (!used || self.stale() || self.changed())
     }
 
