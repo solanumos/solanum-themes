@@ -190,6 +190,14 @@ impl Window {
             });
         });
         let window = Rc::downgrade(self);
+        let along = self.pane.slide.view().vadjustment();
+        along.connect_value_changed(move |_| {
+            window
+                .upgrade()
+                .iter()
+                .for_each(|window| window.pane.moved());
+        });
+        let window = Rc::downgrade(self);
         let settings = self.window.settings();
         settings.connect_gtk_xft_dpi_notify(move |_| {
             let window = window.clone();

@@ -10,6 +10,7 @@ use solanum_common::words::t;
 use themes_core::desk::{Desk, Line};
 
 use crate::even::Even;
+use crate::grid;
 use crate::label::{caption, say};
 use crate::preview::Preview;
 use crate::tile::{LARGE, Tile};
@@ -305,6 +306,12 @@ impl Pane {
         self.parts.set_margin_end(spare.max(0));
         self.wide.set(column);
         self.fold();
+    }
+
+    pub fn moved(&self) {
+        if grid::scale(&self.tile.area).fract() > 0.0 {
+            self.scaled();
+        }
     }
 
     pub fn scaled(&self) {
