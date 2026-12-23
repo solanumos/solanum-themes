@@ -12,6 +12,7 @@ mod logo;
 mod noise;
 mod paint;
 mod pixels;
+mod planet;
 mod plates;
 mod sea;
 mod shapes;
@@ -29,7 +30,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, HEIGHT, render};
 
-pub const STYLES: [&str; 13] = [
+pub const STYLES: [&str; 14] = [
     "contours",
     "cubes",
     "tiles",
@@ -42,10 +43,11 @@ pub const STYLES: [&str; 13] = [
     "burst",
     "sky",
     "sea",
+    "planet",
     "city",
 ];
 
-const FLAT: [&str; 3] = ["sky", "sea", "city"];
+const FLAT: [&str; 4] = ["sky", "sea", "planet", "city"];
 
 pub const LARGEST: usize = 8192;
 
@@ -66,6 +68,7 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "dither" => Box::new(dither::paint(colours, n, at)),
         "bauhaus" => Box::new(bauhaus::paint(colours, n, at)),
         "city" => Box::new(city::paint(colours, n, at)),
+        "planet" => Box::new(planet::paint(colours, n, at)),
         "sea" => Box::new(sea::paint(colours, n, at)),
         "sky" => Box::new(sky::paint(colours, n, at)),
         "burst" => Box::new(logo::paint(colours, &burst::still(), at)),
