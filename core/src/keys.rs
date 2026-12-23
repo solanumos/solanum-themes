@@ -5,6 +5,8 @@ use crate::fields::Kind;
 
 pub type Hint = (&'static str, String);
 
+const LONG: usize = 24;
+
 pub const SHEET: [(&str, &str); 18] = [
     ("Up Down", "Go to the theme or the value above or below"),
     (
@@ -74,6 +76,12 @@ pub const WINDOW: [(&str, &str); 12] = [
     ("?", "Show this sheet"),
 ];
 
+fn cut(name: &str) -> String {
+    let short: String = name.chars().take(LONG).collect();
+    let more = if short.len() < name.len() { "…" } else { "" };
+    format!("{}{more}", short.trim_end())
+}
+
 fn hint(keys: &'static str, does: &str) -> Hint {
     (keys, t(does, &[]))
 }
@@ -119,7 +127,7 @@ pub fn choosing(desk: &Desk) -> Vec<Hint> {
         hints.push(hint("Delete", "move to the Trash"));
     }
     if let Some(before) = desk.before().filter(|_| used && !desk.applies()) {
-        hints.push(("Ctrl Z", t("back to %s", &[&before.label])));
+        hints.push(("Ctrl Z", t("back to %s", &[&cut(&before.label)])));
     }
     hints
 }

@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use solanum_common::look;
-use solanum_common::look::gtk;
 use solanum_common::look::gtk::prelude::*;
+use solanum_common::look::gtk::{self, pango};
 use solanum_common::words::t;
 use themes_core::desk::Desk;
 
@@ -67,6 +67,7 @@ impl Side {
         let list = List::new(&more, move |name| heard(Moved::Picked(name.to_string())));
         let empty = caption("", "help");
         empty.set_wrap(true);
+        empty.set_wrap_mode(pango::WrapMode::WordChar);
         empty.set_visible(false);
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         foot.add_css_class("foot");
