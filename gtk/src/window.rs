@@ -354,6 +354,10 @@ impl Window {
         if moved && shelf && self.changing.get() {
             self.choose();
         } else {
+            let typing = self.values.get().and_then(Values::typing);
+            if let Some(row) = typing.filter(|_| moved) {
+                row.close();
+            }
             self.refresh();
         }
         if moved {
@@ -545,6 +549,12 @@ impl Window {
         self.act(act);
     }
 
+    fn shown(&self) -> bool {
+        let desk = self.desk.borrow();
+        let last = self.last.borrow();
+        desk.making() || desk.on().is_some_and(|entry| entry.name == *last)
+    }
+
     fn did(self: &Rc<Self>, key: &'static str, did: Did) {
         match did {
             Did::Typed(text) => {
@@ -556,6 +566,7 @@ impl Window {
             Did::Fixed => {
                 self.act(|desk| desk.fix(key));
             }
+            Did::Kept(_) if !self.shown() => {}
             Did::Kept(text) => {
                 if self.window.is_active() {
                     self.desk.borrow_mut().keep(key, &text);

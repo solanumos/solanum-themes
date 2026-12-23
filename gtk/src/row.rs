@@ -360,6 +360,12 @@ impl Row {
         self.root.grab_focus();
     }
 
+    pub fn close(&self) {
+        self.quiet.set(true);
+        self.root.grab_focus();
+        self.quiet.set(false);
+    }
+
     pub fn start(&self, text: &str) {
         if let Control::Entry(entry) = &self.control {
             entry.grab_focus();
