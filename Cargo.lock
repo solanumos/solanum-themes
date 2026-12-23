@@ -1240,9 +1240,11 @@ name = "themes-core"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "png",
  "serde_json",
  "solanum-background",
  "solanum-common",
+ "solanum-drawn",
  "tar",
 ]
 
