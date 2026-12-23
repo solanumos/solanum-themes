@@ -46,6 +46,10 @@ impl Noise {
         Noise::new(self.seed ^ salt.wrapping_mul(0x9e37_79b9)).lattice(i, j)
     }
 
+    pub(crate) fn once(self, salt: u32) -> f64 {
+        self.toss(1, 1, salt)
+    }
+
     pub(crate) fn grain(self) -> Noise {
         Noise::new(self.seed ^ 0x9e37_79b9)
     }

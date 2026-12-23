@@ -67,6 +67,10 @@ impl Colours {
         seed(&text)
     }
 
+    pub(crate) fn bright(&self) -> bool {
+        self.light
+    }
+
     pub(crate) fn depths(&self) -> (Rgb, Rgb) {
         let base = self.pick(&["background"]);
         if self.light {

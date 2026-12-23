@@ -1,5 +1,6 @@
 mod bauhaus;
 pub mod burst;
+mod city;
 mod colours;
 mod contours;
 mod cubes;
@@ -10,6 +11,7 @@ mod life;
 mod logo;
 mod noise;
 mod paint;
+mod pixels;
 mod plates;
 mod shapes;
 mod tiles;
@@ -25,7 +27,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, HEIGHT, render};
 
-pub const STYLES: [&str; 10] = [
+pub const STYLES: [&str; 11] = [
     "contours",
     "cubes",
     "tiles",
@@ -36,7 +38,10 @@ pub const STYLES: [&str; 10] = [
     "dither",
     "bauhaus",
     "burst",
+    "city",
 ];
+
+const FLAT: [&str; 1] = ["city"];
 
 pub const LARGEST: usize = 8192;
 
@@ -56,6 +61,7 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "truchet" => Box::new(truchet::paint(colours, n, at)),
         "dither" => Box::new(dither::paint(colours, n, at)),
         "bauhaus" => Box::new(bauhaus::paint(colours, n, at)),
+        "city" => Box::new(city::paint(colours, n, at)),
         "burst" => Box::new(logo::paint(colours, &burst::still(), at)),
         _ => Box::new(contours::paint(colours, n, at)),
     }
@@ -69,12 +75,8 @@ pub fn draw(style: &str, colours: &Colours, seed: u32, width: usize, height: usi
     let (width, height) = sized(width, height);
     let n = Noise::new(seed);
     let at = Area::still(width, height);
-    render(
-        width,
-        height,
-        &*painter(style, colours, n, at),
-        Some(n.grain()),
-    )
+    let grain = (!FLAT.contains(&style)).then(|| n.grain());
+    render(width, height, &*painter(style, colours, n, at), grain)
 }
 
 pub fn gradient(top: Rgb, bottom: Rgb, seed: u32, width: usize, height: usize) -> Image {

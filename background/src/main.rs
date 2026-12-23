@@ -51,13 +51,13 @@ fit, stretch, centre or tile. --list names the pictures next goes through,
 --yours names yours and --current names what is shown.
 
 draw draws one in the theme's colours, in STYLE or in one picked at random:
-contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus or
-burst. keep keeps the drawing in yours for the current theme. colour makes the
-wallpaper one colour, the theme's background unless you name another: one like
-#1e1e2e, or one of the theme's by name, such as accent. With two it runs from
-the first at the top to the second at the bottom, as gradient does, from the
-background to the accent unless you name others. A drawing or a colour by name
-changes with the theme.
+contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus,
+burst or city. keep keeps the drawing in yours for the current theme. colour
+makes the wallpaper one colour, the theme's background unless you name
+another: one like #1e1e2e, or one of the theme's by name, such as accent. With
+two it runs from the first at the top to the second at the bottom, as gradient
+does, from the background to the accent unless you name others. A drawing or a
+colour by name changes with the theme.
 
 add copies pictures into yours for the current theme, or for every theme with
 --every. Without files it opens the file chooser. remove moves one of yours to
@@ -249,7 +249,7 @@ fn style(word: Option<&str>, from: &[&str]) -> Result<String, Failure> {
     match word {
         Some(word) if STYLES.contains(&word) => Ok(word.to_string()),
         Some(word) => Err(Failure::Usage(t(
-            "%s isn't a style: give contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus or burst",
+            "%s isn't a style: give contours, cubes, tiles, dots, hexagons, triangles, truchet, dither, bauhaus, burst or city",
             &[&word],
         ))),
         None => Ok(from[random() as usize % from.len()].to_string()),
