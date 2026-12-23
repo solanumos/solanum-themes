@@ -29,7 +29,7 @@ pub enum Ask {
 pub enum Done {
     Saved(String, bool),
     Copied(String, String),
-    Made(String),
+    Made(String, [Colour; 3]),
     Imported(String, Vec<String>),
     Taken(PathBuf, String, String),
     Applied(String, Vec<String>),
@@ -92,7 +92,9 @@ impl Ask {
             Ask::Copy(from, word, theme) => {
                 own::copied(&from, &word, &theme).map(|name| Done::Copied(from, name))
             }
-            Ask::Make(word, colours) => own::created(&word, colours).map(Done::Made),
+            Ask::Make(word, colours) => {
+                own::created(&word, colours).map(|name| Done::Made(name, colours))
+            }
             Ask::Apply(name) => apply(name),
             Ask::Export(name, to, over) => {
                 pack::export(&name, &to, over).map(|to| Done::Wrote(store::pretty(&name), to))

@@ -3,7 +3,7 @@ use solanum_common::words::t;
 
 use super::act::sentence;
 use super::{Desk, Notice};
-use crate::making::Making;
+use crate::making;
 use crate::model::{Done, Told};
 use crate::shelf::{Entry, Shelf};
 use crate::store;
@@ -126,9 +126,14 @@ impl Desk {
                 self.arrived(&name, &[]);
                 self.go_on(&name);
             }
-            Done::Made(name) => {
-                self.making = Making::default();
+            Done::Made(name, colours) => {
+                let now = std::mem::take(&mut self.making).colours();
                 self.arrived(&name, &[]);
+                for (key, (made, now)) in making::KEYS.iter().zip(colours.iter().zip(now)) {
+                    if *made != now {
+                        self.keep(key, &now.to_string());
+                    }
+                }
                 self.go_on(&name);
             }
             Done::Imported(name, left) => self.arrived(&name, &left),
