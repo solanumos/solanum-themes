@@ -27,7 +27,9 @@ pub enum Ask {
 #[derive(Clone, Debug)]
 pub enum Done {
     Saved(String),
-    Made(String, Vec<String>),
+    Copied(String, String),
+    Made(String),
+    Imported(String, Vec<String>),
     Taken(PathBuf, String, String),
     Applied(String, Vec<String>),
     Wrote(String, PathBuf),
@@ -69,7 +71,7 @@ fn import(from: PathBuf, word: Option<String>) -> Result<Done, String> {
     if let Some((name, why)) = there {
         return Ok(Done::Taken(from, name, why));
     }
-    pack::import(&from, word.as_deref()).map(|taken| Done::Made(taken.name, taken.left))
+    pack::import(&from, word.as_deref()).map(|taken| Done::Imported(taken.name, taken.left))
 }
 
 impl Ask {
@@ -78,11 +80,9 @@ impl Ask {
             Ask::Read => return None,
             Ask::Save(name, theme) => own::keep(&name, &theme).map(|()| Done::Saved(name)),
             Ask::Copy(from, word, theme) => {
-                own::copied(&from, &word, &theme).map(|name| Done::Made(name, Vec::new()))
+                own::copied(&from, &word, &theme).map(|name| Done::Copied(from, name))
             }
-            Ask::Make(word, colours) => {
-                own::created(&word, colours).map(|name| Done::Made(name, Vec::new()))
-            }
+            Ask::Make(word, colours) => own::created(&word, colours).map(Done::Made),
             Ask::Apply(name) => apply(name),
             Ask::Export(name, to, over) => {
                 pack::export(&name, &to, over).map(|to| Done::Wrote(store::pretty(&name), to))

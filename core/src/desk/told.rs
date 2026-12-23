@@ -92,10 +92,17 @@ impl Desk {
                 self.say(Status::Pass, t("%s is saved", &[&store::pretty(&name)]));
                 self.go_on(&name);
             }
-            Done::Made(name, left) => {
-                self.made(&name, &left);
+            Done::Copied(from, name) => {
+                self.drafts.remove(&from);
+                self.arrived(&name, &[]);
                 self.go_on(&name);
             }
+            Done::Made(name) => {
+                self.making = Making::default();
+                self.arrived(&name, &[]);
+                self.go_on(&name);
+            }
+            Done::Imported(name, left) => self.arrived(&name, &left),
             Done::Taken(from, name, why) => self.rename(from, &name, &why),
             Done::Applied(name, problems) => self.applied(&name, &problems),
             Done::Wrote(label, to) => {
@@ -116,13 +123,9 @@ impl Desk {
         }
     }
 
-    fn made(&mut self, name: &str, left: &[String]) {
-        let before = std::mem::replace(&mut self.at, name.to_string());
-        if std::mem::take(&mut self.new) {
-            self.making = Making::default();
-        } else {
-            self.drafts.remove(&before);
-        }
+    fn arrived(&mut self, name: &str, left: &[String]) {
+        self.at = name.to_string();
+        self.new = false;
         let label = store::pretty(name);
         if left.is_empty() {
             let text = t("%s is one of your themes now", &[&label]);
