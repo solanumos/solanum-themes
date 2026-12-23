@@ -37,7 +37,6 @@ pub fn now() -> Vec<String> {
     if browsers {
         problems.extend(chromium::follow());
     }
-    apps::nudge();
     let _ = fs::remove_file(mark());
     problems
 }
@@ -48,6 +47,10 @@ pub fn later() -> Vec<String> {
     }
     match run::detach("solanum-theme", &["follow"]) {
         Ok(()) => Vec::new(),
-        Err(_) => now(),
+        Err(_) => {
+            let problems = now();
+            apps::nudge();
+            problems
+        }
     }
 }

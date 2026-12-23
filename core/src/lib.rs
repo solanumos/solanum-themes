@@ -56,6 +56,7 @@ pub fn set(word: &str, waits: Say) -> Result<Vec<String>, String> {
 pub fn follow(waits: Say, say: Say) -> Result<(), String> {
     let problems = held(waits).and_then(|_held| switch::follow())?;
     problems.iter().for_each(|problem| say(problem));
+    apps::nudge();
     if slow::editors() {
         vscode::refresh().iter().for_each(|problem| say(problem));
     }
