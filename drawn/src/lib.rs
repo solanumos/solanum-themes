@@ -18,6 +18,7 @@ mod pixels;
 mod planet;
 mod plates;
 mod rings;
+mod sand;
 mod sea;
 mod shapes;
 mod sky;
@@ -34,7 +35,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, HEIGHT, render};
 
-pub const STYLES: [&str; 18] = [
+pub const STYLES: [&str; 19] = [
     "contours",
     "cubes",
     "tiles",
@@ -53,10 +54,11 @@ pub const STYLES: [&str; 18] = [
     "city",
     "rings",
     "layers",
+    "sand",
 ];
 
-const FLAT: [&str; 8] = [
-    "sky", "sea", "planet", "orbits", "aurora", "city", "rings", "layers",
+const FLAT: [&str; 9] = [
+    "sky", "sea", "planet", "orbits", "aurora", "city", "rings", "layers", "sand",
 ];
 
 pub const LARGEST: usize = 8192;
@@ -83,6 +85,7 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "orbits" => Box::new(orbits::paint(colours, n, at)),
         "planet" => Box::new(planet::paint(colours, n, at)),
         "rings" => Box::new(rings::paint(colours, n, at)),
+        "sand" => Box::new(sand::paint(colours, n, at)),
         "sea" => Box::new(sea::paint(colours, n, at)),
         "sky" => Box::new(sky::paint(colours, n, at)),
         "burst" => Box::new(logo::paint(colours, &burst::still(), at)),
