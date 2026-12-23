@@ -54,6 +54,7 @@ pub struct Row {
     control: Control,
     options: RefCell<Vec<String>>,
     before: RefCell<String>,
+    open: Cell<bool>,
     narrow: Cell<bool>,
     quiet: Cell<bool>,
     heard: Heard,
@@ -205,6 +206,7 @@ impl Row {
             control,
             options: RefCell::default(),
             before: RefCell::default(),
+            open: Cell::new(false),
             narrow: Cell::new(false),
             quiet: Cell::new(false),
             heard,
@@ -276,7 +278,8 @@ impl Row {
                 let focus = gtk::EventControllerFocus::new();
                 let row = Rc::downgrade(self);
                 focus.connect_enter(move |_| {
-                    if let Some(row) = row.upgrade() {
+                    let row = row.upgrade();
+                    if let Some(row) = row.filter(|row| !row.open.replace(true)) {
                         row.before.replace(row.text());
                     }
                 });
@@ -390,7 +393,10 @@ impl Row {
 
     fn put(&self, line: &Line, options: Vec<String>) {
         match &self.control {
-            Control::Entry(entry) if !self.typing() => entry.set_text(&line.value),
+            Control::Entry(entry) if !self.typing() => {
+                self.open.set(false);
+                entry.set_text(&line.value);
+            }
             Control::Entry(_) => {}
             Control::Switch(switch) => {
                 switch.set_active(line.value == HIGH);
