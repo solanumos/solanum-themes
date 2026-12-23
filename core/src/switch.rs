@@ -300,24 +300,24 @@ pub(crate) fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     let before = shown();
     let number = numbers().into_iter().chain(before).max().unwrap_or(0) + 1;
     let into = state().join(number.to_string());
+    let undone = |error: String| {
+        let _ = fs::remove_dir_all(&into);
+        let _ = fs::remove_file(mark(".pending"));
+        error
+    };
     let failed = |error: io::Error| {
-        t(
+        undone(t(
             "the theme can't be filled into %s: %s",
             &[&into.display(), &error],
-        )
+        ))
     };
     fs::create_dir_all(into.join("themes")).map_err(failed)?;
-    let filled = match fill(theme, store::folder(name).as_deref(), &into) {
-        Ok(filled) => filled,
-        Err(error) => {
-            let _ = fs::remove_dir_all(&into);
-            let _ = fs::remove_file(mark(".pending"));
-            return Err(t(
-                "%s isn't switched in: %s",
-                &[&store::pretty(name), &error],
-            ));
-        }
-    };
+    let filled = fill(theme, store::folder(name).as_deref(), &into).map_err(|error| {
+        undone(t(
+            "%s isn't switched in: %s",
+            &[&store::pretty(name), &error],
+        ))
+    })?;
     let mut problems = Vec::new();
     fs::write(into.join("themes/name"), format!("{name}\n")).map_err(failed)?;
     fs::write(into.join("themes/filled"), filled).map_err(failed)?;
@@ -328,7 +328,7 @@ pub(crate) fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     let pointed = before.is_some_and(|before| pointer::had(&state().join(before.to_string())));
     let target = Path::new("themes").join(number.to_string());
     atomic::link(&target, &link())
-        .map_err(|error| t("the theme link can't change: %s", &[&error]))?;
+        .map_err(|error| undone(t("the theme link can't change: %s", &[&error])))?;
     thread::scope(|scope| {
         let followed = scope.spawn(|| toolkits::all(theme));
         problems.extend(reload::all());
