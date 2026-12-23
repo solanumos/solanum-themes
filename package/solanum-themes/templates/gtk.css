@@ -3,6 +3,11 @@
   border-right: 1px solid var(--line);
 }
 
+.side:dir(rtl) {
+  border-right: none;
+  border-left: 1px solid var(--line);
+}
+
 .side > entry {
   min-height: 24px;
   margin: 16px;
@@ -30,6 +35,10 @@
   padding: 4px 4px 4px 16px;
 }
 
+.themes > row:dir(rtl) {
+  padding: 4px 16px 4px 4px;
+}
+
 .themes > row:hover {
   background-color: var(--dim);
 }
@@ -39,8 +48,13 @@
   box-shadow: inset 4px 0 0 0 var(--accent);
 }
 
-.narrow .themes > row:selected {
+.narrow .themes > row:selected,
+.themes > row:selected:not(:focus):dir(rtl) {
   box-shadow: inset -4px 0 0 0 var(--accent);
+}
+
+.narrow .themes > row:selected:not(:focus):dir(rtl) {
+  box-shadow: inset 4px 0 0 0 var(--accent);
 }
 
 .themes > row:focus {
@@ -59,6 +73,10 @@
 
 .themes > box.more {
   padding: 8px 15px 16px 16px;
+}
+
+.themes > box.more:dir(rtl) {
+  padding: 8px 16px 16px 15px;
 }
 
 .side > box.foot {
@@ -91,6 +109,10 @@ button.flat:active {
 button.back {
   margin: 16px;
   padding: 4px 16px 4px 8px;
+}
+
+button.back:dir(rtl) {
+  padding: 4px 8px 4px 16px;
 }
 
 list.values {
@@ -147,13 +169,23 @@ list.values > row box.mark + label.word {
   margin-left: 8px;
 }
 
+list.values > row box.mark + label.word:dir(rtl) {
+  margin-right: 8px;
+  margin-left: 0;
+}
+
 list.values > row.on:not(:focus-within) {
   background-color: var(--dim);
   box-shadow: inset 4px 0 0 0 var(--accent);
 }
 
-.narrow list.values > row.on:not(:focus-within) {
+.narrow list.values > row.on:not(:focus-within),
+list.values > row.on:not(:focus-within):dir(rtl) {
   box-shadow: inset -4px 0 0 0 var(--accent);
+}
+
+.narrow list.values > row.on:not(:focus-within):dir(rtl) {
+  box-shadow: inset 4px 0 0 0 var(--accent);
 }
 
 list.values > row entry,
@@ -177,6 +209,11 @@ list.values > row dropdown > button {
 
 .narrow list.values > row dropdown arrow {
   margin-left: 4px;
+}
+
+.narrow list.values > row dropdown arrow:dir(rtl) {
+  margin-right: 4px;
+  margin-left: 0;
 }
 
 list.values > row box.says > box.mark {
@@ -216,6 +253,10 @@ button.offer {
   padding: 4px 8px 4px 4px;
 }
 
+button.offer:dir(rtl) {
+  padding: 4px 4px 4px 8px;
+}
+
 .swatch {
   border: 1px solid var(--soft);
 }
@@ -246,10 +287,18 @@ box.notice {
   box-shadow: inset 0 1px 0 0 var(--line);
 }
 
+box.notice:dir(rtl) {
+  padding: 8px 16px 8px 24px;
+}
+
 box.notice.inverted {
   background-color: var(--fg);
 }
 
 box.hints {
   padding: 8px 24px 8px 16px;
+}
+
+box.hints:dir(rtl) {
+  padding: 8px 16px 8px 24px;
 }

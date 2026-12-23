@@ -60,9 +60,9 @@ mod imp {
             (size, size, -1, -1)
         }
 
-        fn allocate(&self, _: &gtk::Widget, _: i32, _: i32, _: i32) {
-            for (child, [x, y, wide, high]) in self.obj().spots().0 {
-                child.size_allocate(&gtk::Allocation::new(x, y, wide, high), -1);
+        fn allocate(&self, widget: &gtk::Widget, width: i32, _: i32, _: i32) {
+            for (child, spot) in self.obj().spots().0 {
+                child.size_allocate(&turned(widget, width, spot), -1);
             }
         }
     }
@@ -73,6 +73,14 @@ glib::wrapper! {
 }
 
 type Spot = (gtk::Widget, [i32; 4]);
+
+pub fn turned(widget: &gtk::Widget, width: i32, [x, y, wide, high]: [i32; 4]) -> gtk::Allocation {
+    let left = match widget.direction() {
+        gtk::TextDirection::Rtl => width - x - wide,
+        _ => x,
+    };
+    gtk::Allocation::new(left, y, wide, high)
+}
 
 pub fn side(across: usize) -> i32 {
     SIDES[across.clamp(1, MOST) - 1]

@@ -79,7 +79,11 @@ impl Values {
                 row.activate();
             }
         });
-        let back = gtk::Button::with_label(&format!("‹ {}", t("Themes", &[])));
+        let way = match gtk::Widget::default_direction() {
+            gtk::TextDirection::Rtl => "\u{200f}‹",
+            _ => "‹",
+        };
+        let back = gtk::Button::with_label(&format!("{way} {}", t("Themes", &[])));
         back.add_css_class("flat");
         back.add_css_class("back");
         back.set_halign(gtk::Align::Start);

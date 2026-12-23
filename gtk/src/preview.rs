@@ -401,6 +401,7 @@ impl Preview {
             .property("content-height", high)
             .property("halign", gtk::Align::Start)
             .build();
+        area.set_direction(gtk::TextDirection::Ltr);
         let theme: Rc<RefCell<Option<Theme>>> = Rc::default();
         let shown = theme.clone();
         area.set_draw_func(move |area, cr, _, _| {

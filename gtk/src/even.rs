@@ -3,6 +3,8 @@ use solanum_common::look::gtk::glib;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::subclass::prelude::*;
 
+use crate::columns::turned;
+
 const GAP: i32 = 8;
 
 type Spot = (gtk::Widget, [i32; 4]);
@@ -49,8 +51,8 @@ mod imp {
         }
 
         fn allocate(&self, widget: &gtk::Widget, width: i32, _: i32, _: i32) {
-            for (child, [x, y, wide, high]) in self.obj().spots(widget, width).0 {
-                child.size_allocate(&gtk::Allocation::new(x, y, wide, high), -1);
+            for (child, spot) in self.obj().spots(widget, width).0 {
+                child.size_allocate(&turned(widget, width, spot), -1);
             }
         }
     }
