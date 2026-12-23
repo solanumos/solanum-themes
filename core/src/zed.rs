@@ -6,10 +6,10 @@ use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
 use crate::apps::installed;
-use crate::jsonc::{skip, string};
+use crate::jsonc::{line, skip, string};
 use crate::toolkits::{config, filled, ours, yours};
 
-const SETTING: &str = "\n  \"theme\": \"Solanum\"";
+const SETTING: &str = "  \"theme\": \"Solanum\"";
 
 fn present() -> bool {
     let own = paths::home().join(".local/zed.app/bin/zed");
@@ -58,16 +58,17 @@ fn settings() -> Option<String> {
         Err(problem) => return Some(problem),
     };
     let changed = if text.trim().is_empty() {
-        format!("{{{SETTING}\n}}\n")
+        format!("{{\n{SETTING}\n}}\n")
     } else {
         let at = unset(&text)?;
         let bytes = text.as_bytes();
+        let line = line(&text);
         let end = if bytes.get(skip(bytes, at)) == Some(&b'}') {
-            "\n"
+            line
         } else {
             ","
         };
-        format!("{}{SETTING}{end}{}", &text[..at], &text[at..])
+        format!("{}{line}{SETTING}{end}{}", &text[..at], &text[at..])
     };
     let written = match path.parent() {
         Some(folder) => {
