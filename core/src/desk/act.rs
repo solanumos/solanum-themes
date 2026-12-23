@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use solanum_common::paths;
 use solanum_common::status::Status;
+use solanum_common::theme::Theme;
 use solanum_common::words::t;
 
 use super::{Desk, Notice};
@@ -20,19 +21,23 @@ pub enum Asks {
     OpenFrom,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(super) enum Then {
-    Copy { apply: bool },
+    Copy {
+        from: String,
+        file: Box<Theme>,
+        apply: bool,
+    },
     Make,
-    Export,
-    Over(PathBuf),
+    Export(String),
+    Over(String, PathBuf),
     Import,
     ImportAs(PathBuf),
-    Remove,
+    Remove(String),
     Leave,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Question {
     pub asks: Asks,
     pub text: String,
@@ -49,14 +54,14 @@ pub enum Leaves {
 
 fn question(asks: Asks, text: &str, value: &str, then: Then) -> Question {
     let go = match then {
-        Then::Remove => "Move to the Trash",
+        Then::Remove(_) => "Move to the Trash",
         Then::Leave => "Close without saving",
-        Then::Over(_) => "Write over it",
-        Then::Copy { apply: true } => "Save and apply",
-        Then::Copy { apply: false } => "Save the copy",
+        Then::Over(..) => "Write over it",
+        Then::Copy { apply: true, .. } => "Save and apply",
+        Then::Copy { apply: false, .. } => "Save the copy",
         Then::Make => "Make it",
         Then::Import | Then::ImportAs(_) => "Import",
-        Then::Export => "Export",
+        Then::Export(_) => "Export",
     };
     Question {
         asks,
@@ -69,7 +74,8 @@ fn question(asks: Asks, text: &str, value: &str, then: Then) -> Question {
 
 pub(super) fn sentence(text: &str) -> String {
     let word = text.split(' ').next().unwrap_or_default();
-    if !word.chars().all(char::is_alphabetic) {
+    let plain = |letter: char| letter.is_alphabetic() || letter == '\'';
+    if !word.chars().all(plain) {
         return text.to_string();
     }
     let mut letters = text.chars();
@@ -135,7 +141,13 @@ impl Desk {
             false => "Name your own copy\n%s stays as it is",
         };
         let text = t(text, &[&entry.label]);
-        self.asked = Some(question(Asks::Name, &text, &value, Then::Copy { apply }));
+        let draft = self.drafts.get(&entry.name).map(Draft::file);
+        let then = Then::Copy {
+            from: entry.name.clone(),
+            file: Box::new(draft.unwrap_or(&entry.file).clone()),
+            apply,
+        };
+        self.asked = Some(question(Asks::Name, &text, &value, then));
     }
 
     pub fn apply(&mut self) {
@@ -236,7 +248,8 @@ impl Desk {
         }
         let value = format!("{}.tar", entry.name);
         let text = t("The file to put %s in", &[&entry.label]);
-        self.asked = Some(question(Asks::SaveTo, &text, &value, Then::Export));
+        let then = Then::Export(entry.name);
+        self.asked = Some(question(Asks::SaveTo, &text, &value, then));
     }
 
     pub fn import(&mut self) {
@@ -260,7 +273,8 @@ impl Desk {
             return self.say(Status::Warn, text);
         }
         let text = t("Move %s to the Trash?", &[&entry.label]);
-        self.asked = Some(question(Asks::Sure, &text, "", Then::Remove));
+        let then = Then::Remove(entry.name);
+        self.asked = Some(question(Asks::Sure, &text, "", then));
     }
 
     fn follow_login(&mut self, on: bool) {
@@ -344,17 +358,24 @@ impl Desk {
             self.again(asked, &answer, &why);
             return Leaves::Stays;
         }
-        match asked.then.clone() {
-            Then::Copy { apply } => self.copied(answer, apply),
+        match asked.then {
+            Then::Copy { from, file, apply } => {
+                self.applying = apply;
+                let doing = t("Making %s", &[&answer]);
+                self.work(doing, Ask::Copy(from, answer, *file));
+            }
             Then::Make => {
                 let doing = t("Making %s", &[&answer]);
                 self.work(doing, Ask::Make(answer, self.making.colours()));
             }
-            Then::Export => self.export_to(&place(&answer)),
-            Then::Over(to) => self.write(to, true),
+            Then::Export(name) => self.export_to(name, &place(&answer)),
+            Then::Over(name, to) => self.write(name, to, true),
             Then::Import => self.take_in(place(&answer), None),
             Then::ImportAs(from) => self.take_in(from, Some(answer)),
-            Then::Remove => self.removed(),
+            Then::Remove(name) => {
+                let doing = t("Moving %s to the Trash", &[&store::pretty(&name)]);
+                self.work(doing, Ask::Remove(name));
+            }
             Then::Leave => {
                 self.drafts.clear();
                 return self.wait_to_leave();
@@ -363,40 +384,27 @@ impl Desk {
         Leaves::Stays
     }
 
-    fn copied(&mut self, word: String, apply: bool) {
-        let Some(entry) = self.on().cloned() else {
-            return;
-        };
-        let draft = self.drafts.get(&entry.name).map(Draft::file).cloned();
-        let file = draft.unwrap_or(entry.file);
-        self.applying = apply;
-        let doing = t("Making %s", &[&word]);
-        self.work(doing, Ask::Copy(entry.name, word, file));
-    }
-
-    fn export_to(&mut self, to: &Path) {
+    fn export_to(&mut self, name: String, to: &Path) {
         if to.is_file() {
             let text = t("%s is already there", &[&to.display()]);
-            let then = Then::Over(to.to_path_buf());
+            let then = Then::Over(name, to.to_path_buf());
             self.asked = Some(question(Asks::Sure, &text, "", then));
             return;
         }
-        self.write(to.to_path_buf(), false);
+        self.write(name, to.to_path_buf(), false);
     }
 
     pub fn picked(&mut self, file: PathBuf) {
-        match self.asked.take().map(|asked| asked.asks) {
-            Some(Asks::SaveTo) => self.write(file, true),
-            Some(Asks::OpenFrom) => self.take_in(file, None),
+        match self.asked.take().map(|asked| asked.then) {
+            Some(Then::Export(name)) => self.write(name, file, true),
+            Some(Then::Import) => self.take_in(file, None),
             _ => {}
         }
     }
 
-    fn write(&mut self, to: PathBuf, over: bool) {
-        if let Some(entry) = self.on().cloned() {
-            let doing = t("Writing %s", &[&to.display()]);
-            self.work(doing, Ask::Export(entry.name, to, over));
-        }
+    fn write(&mut self, name: String, to: PathBuf, over: bool) {
+        let doing = t("Writing %s", &[&to.display()]);
+        self.work(doing, Ask::Export(name, to, over));
     }
 
     pub(super) fn rename(&mut self, from: PathBuf, name: &str, why: &str) {
@@ -409,12 +417,5 @@ impl Desk {
     fn take_in(&mut self, from: PathBuf, word: Option<String>) {
         let doing = t("Checking %s", &[&from.display()]);
         self.work(doing, Ask::Import(from, word));
-    }
-
-    fn removed(&mut self) {
-        if let Some(entry) = self.on().cloned() {
-            let doing = t("Moving %s to the Trash", &[&entry.label]);
-            self.work(doing, Ask::Remove(entry.name));
-        }
     }
 }

@@ -190,6 +190,9 @@ pub fn change(word: &str, words: &[&str]) -> Result<String, String> {
 pub fn remove(word: &str) -> Result<String, String> {
     let name = store::slug(word);
     let label = store::pretty(&name);
+    if store::folder(&name).is_none() {
+        return Err(t("there's no theme %s", &[&label]));
+    }
     if !yours(&name) {
         return Err(t("%s isn't a theme of your own, so it stays", &[&label]));
     }
