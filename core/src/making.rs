@@ -98,6 +98,10 @@ impl Making {
         at(key).is_ok_and(|at| self.colours[at] != START[at])
     }
 
+    pub fn picked(&self) -> bool {
+        self.colours != START
+    }
+
     pub fn fix(&mut self, key: &str) -> bool {
         let fix = contrast::fault(&self.shown, key).and_then(|fault| fault.fix);
         fix.is_some_and(|fix| self.set(key, &fix).is_ok())

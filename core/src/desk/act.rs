@@ -7,6 +7,7 @@ use solanum_common::words::t;
 
 use super::{Desk, Notice};
 use crate::draft::Draft;
+use crate::making::Making;
 use crate::model::Ask;
 use crate::shelf::Entry;
 use crate::{login, own, store};
@@ -327,12 +328,13 @@ impl Desk {
             .iter()
             .filter(|entry| self.changes(&entry.name) > 0)
             .collect();
-        let text = match unsaved.as_slice() {
-            [] => return self.wait_to_leave(),
-            [only] => t("%s has changes that aren't saved", &[&only.label]),
-            several => t(
+        let text = match (unsaved.as_slice(), self.making.picked()) {
+            ([], false) => return self.wait_to_leave(),
+            ([], true) => t("The theme from three colours isn't made yet", &[]),
+            ([only], false) => t("%s has changes that aren't saved", &[&only.label]),
+            (several, picked) => t(
                 "%d themes have changes that aren't saved",
-                &[&several.len()],
+                &[&(several.len() + usize::from(picked))],
             ),
         };
         self.asked = Some(question(Asks::Sure, &text, "", Then::Leave));
@@ -386,6 +388,7 @@ impl Desk {
             }
             Then::Leave => {
                 self.drafts.clear();
+                self.making = Making::default();
                 return self.wait_to_leave();
             }
         }

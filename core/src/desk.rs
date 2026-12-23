@@ -169,7 +169,7 @@ impl Desk {
 
     pub fn changed(&self) -> bool {
         match self.new {
-            true => making::KEYS.iter().any(|key| self.making.changed(key)),
+            true => self.making.picked(),
             false => self.changes(&self.at) > 0,
         }
     }
