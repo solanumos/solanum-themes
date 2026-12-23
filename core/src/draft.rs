@@ -3,11 +3,10 @@ use solanum_common::words::t;
 
 use crate::contrast;
 use crate::fields::{self, FIELDS, Field, Kind};
-use crate::{own, store};
+use crate::own;
+use crate::store::{self, SIZES};
 
 pub const HIGH: &str = "high";
-const SMALLEST: f64 = 6.0;
-const LARGEST: f64 = 96.0;
 const LONGEST: usize = 64;
 
 type Before = (&'static str, Option<String>);
@@ -33,7 +32,7 @@ pub fn colour(text: &str) -> Option<Colour> {
 fn size(text: &str) -> Option<String> {
     let size = text.trim().parse::<f64>().ok()?;
     let halves = (size * 2.0).fract() == 0.0;
-    (halves && (SMALLEST..=LARGEST).contains(&size)).then(|| size.to_string())
+    (halves && SIZES.contains(&size)).then(|| size.to_string())
 }
 
 fn name(key: &str, text: &str) -> Result<String, String> {
@@ -65,7 +64,7 @@ pub fn fitted(field: &Field, text: &str) -> Result<String, String> {
         Kind::Size => size(text).ok_or_else(|| {
             t(
                 "%s isn't a size from %d to %d",
-                &[&text, &SMALLEST, &LARGEST],
+                &[&text, SIZES.start(), SIZES.end()],
             )
         }),
         Kind::Mode if matches!(text, "dark" | "light") => Ok(text.to_string()),

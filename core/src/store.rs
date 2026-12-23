@@ -1,4 +1,5 @@
 use std::fs;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use solanum_common::paths;
@@ -7,6 +8,8 @@ use solanum_common::words::t;
 
 use crate::legacy;
 use crate::palette::KEYS;
+
+pub const SIZES: RangeInclusive<f64> = 6.0..=96.0;
 
 pub fn folders() -> [PathBuf; 2] {
     [paths::yours("themes"), paths::package("themes")]
@@ -105,6 +108,10 @@ fn size(value: &str) -> bool {
     digits(whole) && digits(part)
 }
 
+fn sized(value: &str) -> bool {
+    value.parse().is_ok_and(|size| SIZES.contains(&size))
+}
+
 fn plain(value: &str) -> bool {
     value.bytes().all(|byte| {
         byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b'.' | b'_' | b'+' | b'-')
@@ -121,8 +128,16 @@ pub fn wrong(standard: &Theme, key: &str, value: &str) -> Option<String> {
                 &[&key, &shown],
             )
         }),
-        Some(before) if size(before) => (!size(value))
-            .then(|| t("%s is %s, which isn't a size like 14 or 10.5", &[&key, &shown])),
+        Some(before) if size(before) && !size(value) => Some(t(
+            "%s is %s, which isn't a size like 14 or 10.5",
+            &[&key, &shown],
+        )),
+        Some(before) if size(before) => (!sized(value)).then(|| {
+            t(
+                "%s is %s, which isn't a size from %d to %d",
+                &[&key, &shown, SIZES.start(), SIZES.end()],
+            )
+        }),
         _ => (!colour && !size(value) && !plain(value)).then(|| {
             t(
                 "%s is %s; a value is a colour, a size or a plain name of letters, digits, spaces and . _ + -",
