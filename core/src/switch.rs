@@ -17,6 +17,7 @@ use crate::{apps, pointer, reload, slow, store, systemd, toolkits};
 
 const MOST: u64 = 1 << 20;
 const DEFAULT: &str = "solanum-dark";
+const WORN: &str = "themes/theme.toml";
 const WAIT: u64 = 60;
 const WALLPAPER: u64 = 30;
 
@@ -80,6 +81,11 @@ pub fn current() -> String {
         .ok()
         .filter(|name| store::valid(name))
         .unwrap_or_else(|| DEFAULT.to_string())
+}
+
+pub fn worn() -> Option<Theme> {
+    let file = link().join(WORN);
+    file.is_file().then(|| Theme::load(&file).ok()).flatten()
 }
 
 pub(crate) fn lock(waits: &dyn Fn(&str)) -> io::Result<File> {
@@ -315,6 +321,7 @@ pub(crate) fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
     fs::write(into.join("themes/name"), format!("{name}\n")).map_err(failed)?;
     fs::write(into.join("themes/filled"), filled).map_err(failed)?;
+    fs::write(into.join(WORN), theme.to_string()).map_err(failed)?;
     problems.extend(wallpaper(&into, name));
     pointer::into(&into, theme).map_err(failed)?;
     settle(&into).map_err(failed)?;

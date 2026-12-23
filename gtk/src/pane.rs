@@ -78,7 +78,10 @@ fn state(desk: &Desk, changing: bool) -> String {
     };
     let changes = desk.changes(&entry.name);
     let mut said = Vec::new();
-    if desk.current() == entry.name {
+    let stale = changes == 0 && desk.stale();
+    if stale {
+        said.push(t("In use, but changed since it was applied", &[]));
+    } else if desk.current() == entry.name {
         said.push(t("In use", &[]));
     }
     match changes {
@@ -87,7 +90,7 @@ fn state(desk: &Desk, changing: bool) -> String {
         _ => said.push(t("%d changes, not saved", &[&changes])),
     }
     said.push(match (entry.yours, changing, changes) {
-        (true, _, 0) => t("Yours, in %s", &[&entry.place()]),
+        (true, _, 0) if !stale => t("Yours, in %s", &[&entry.place()]),
         (true, ..) => t("Yours", &[]),
         (_, false, _) => t("Came with SolanumOS", &[]),
         (_, _, 0) => t("What you change goes in a copy of your own", &[]),

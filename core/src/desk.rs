@@ -50,7 +50,6 @@ pub struct Desk {
     working: usize,
     setting: Option<String>,
     next: Option<String>,
-    waiting: Option<String>,
     applying: bool,
     leaving: bool,
     terminal: bool,
@@ -91,7 +90,6 @@ impl Desk {
             working: 0,
             setting: None,
             next: None,
-            waiting: None,
             applying: false,
             leaving: false,
             terminal,
@@ -124,6 +122,10 @@ impl Desk {
 
     pub fn before(&self) -> Option<&Entry> {
         self.shelf.find(self.before.as_deref()?)
+    }
+
+    pub fn stale(&self) -> bool {
+        self.shelf.stale && self.on().is_some_and(|entry| entry.name == self.current())
     }
 
     pub fn login(&self) -> Option<bool> {
@@ -175,8 +177,7 @@ impl Desk {
             return false;
         };
         let used = self.current() == entry.name;
-        let waits = self.waiting.as_ref() == Some(&entry.name);
-        !self.new && (!used || waits || self.changed())
+        !self.new && (!used || self.stale() || self.changed())
     }
 
     pub fn shown(&self, name: &str) -> Option<&Theme> {

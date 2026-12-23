@@ -17,6 +17,7 @@ pub struct Entry {
 pub struct Shelf {
     pub entries: Vec<Entry>,
     pub current: String,
+    pub stale: bool,
     pub login: Option<bool>,
 }
 
@@ -52,6 +53,11 @@ impl Entry {
         !self.yours && self.name.starts_with(HOUSE)
     }
 
+    fn stale(&self) -> bool {
+        let same = |worn: Theme| worn.to_string() == self.shown.to_string();
+        self.wrong.is_none() && !switch::worn().is_none_or(same)
+    }
+
     pub fn place(&self) -> String {
         let folder = store::folder(&self.name).unwrap_or_default();
         match folder.strip_prefix(paths::home()) {
@@ -68,10 +74,13 @@ impl Shelf {
             let group = GROUPS.iter().position(|group| *group == entry.group());
             (group, !entry.house())
         });
+        let current = switch::current();
+        let on = entries.iter().find(|entry| entry.name == current);
         Shelf {
-            entries,
-            current: switch::current(),
+            stale: on.is_some_and(Entry::stale),
+            current,
             login: login::here().then(login::follows),
+            entries,
         }
     }
 
