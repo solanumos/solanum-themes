@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use solanum_common::look::gtk::gdk::{Key, ModifierType};
+use solanum_common::look::gtk::gdk::{Key, KeyEvent, KeyMatch, ModifierType};
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, glib};
 use solanum_common::words::t;
@@ -46,6 +46,16 @@ fn way(key: Key) -> Option<Way> {
     })
 }
 
+fn latin(keys: &gtk::EventControllerKey, key: Key) -> Option<Key> {
+    let other = key.to_unicode().is_some_and(|letter| !letter.is_ascii());
+    let event = keys.current_event().filter(|_| other)?;
+    let event = event.downcast::<KeyEvent>().ok()?;
+    let control = ModifierType::CONTROL_MASK;
+    [Key::z, Key::s]
+        .into_iter()
+        .find(|each| event.matches(*each, control) != KeyMatch::None)
+}
+
 fn enters(key: Key) -> bool {
     matches!(key, Key::Return | Key::KP_Enter | Key::ISO_Enter)
 }
@@ -55,8 +65,9 @@ impl Window {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let window = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, held| {
+        keys.connect_key_pressed(move |keys, key, _, held| {
             let window = window.upgrade();
+            let key = latin(keys, key).unwrap_or(key);
             glib::Propagation::from(window.is_some_and(|window| window.key(key, held)))
         });
         self.window.add_controller(keys);
@@ -96,7 +107,7 @@ impl Window {
             Key::Escape => self.leave(),
             _ if pressed && (enters(key) || key == Key::space) => return false,
             _ if !changing && self.side.searching() => return self.search_key(key),
-            Key::question => sheet::open(&self.window),
+            Key::question | Key::Arabic_question_mark => sheet::open(&self.window),
             _ if changing => return self.value_key(key),
             _ => return self.theme_key(key),
         }
