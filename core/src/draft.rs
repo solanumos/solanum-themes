@@ -111,6 +111,30 @@ impl Draft {
         &self.file
     }
 
+    pub fn stands_on(&self, file: &Theme) -> bool {
+        self.saved.to_string() == file.to_string()
+    }
+
+    pub fn over(&mut self, saved: &Theme) -> Result<(), String> {
+        let mut file = saved.clone();
+        for field in FIELDS.iter().filter(|field| self.changed(field.key)) {
+            file = with(&file, field.key, self.file.value(field.key))?;
+        }
+        let shown = store::merged(&file)?;
+        let before = std::mem::replace(&mut self.saved, saved.clone());
+        (self.file, self.shown) = (file, shown);
+        for step in &mut self.past {
+            step.retain(|(key, _)| self.saved.value(key) != self.file.value(key));
+            for (key, first) in step {
+                if first.as_deref() == before.value(key) {
+                    *first = saved.value(key).map(str::to_string);
+                }
+            }
+        }
+        self.past.retain(|step| !step.is_empty());
+        Ok(())
+    }
+
     pub fn theme(&self) -> &Theme {
         &self.shown
     }

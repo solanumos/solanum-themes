@@ -195,9 +195,10 @@ impl Desk {
     }
 
     fn put(&mut self, entry: &Entry) {
-        if let Some(file) = self.drafts.get(&entry.name).map(Draft::file).cloned() {
+        if let Some(draft) = self.drafts.get(&entry.name).cloned() {
             let doing = t("Saving %s", &[&entry.label]);
-            self.work(doing, Ask::Save(entry.name.clone(), file));
+            self.saving = Some(entry.name.clone());
+            self.work(doing, Ask::Save(entry.name.clone(), Box::new(draft)));
         }
     }
 

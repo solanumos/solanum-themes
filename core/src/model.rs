@@ -7,6 +7,7 @@ use solanum_common::log;
 use solanum_common::theme::{Colour, Theme};
 use solanum_common::words::t;
 
+use crate::draft::Draft;
 use crate::installed::Installed;
 use crate::shelf::Shelf;
 use crate::{login, own, pack, store, switch};
@@ -14,7 +15,7 @@ use crate::{login, own, pack, store, switch};
 #[derive(Clone, Debug)]
 pub enum Ask {
     Read,
-    Save(String, Theme),
+    Save(String, Box<Draft>),
     Copy(String, String, Theme),
     Make(String, [Colour; 3]),
     Apply(String),
@@ -26,7 +27,7 @@ pub enum Ask {
 
 #[derive(Clone, Debug)]
 pub enum Done {
-    Saved(String),
+    Saved(String, bool),
     Copied(String, String),
     Made(String),
     Imported(String, Vec<String>),
@@ -60,6 +61,15 @@ fn apply(name: String) -> Result<Done, String> {
     Ok(Done::Applied(name, problems))
 }
 
+fn save(name: &str, mut draft: Draft) -> Result<bool, String> {
+    let file = store::read(name)?;
+    let moved = !draft.stands_on(&file);
+    if moved {
+        draft.over(&file)?;
+    }
+    own::keep(name, draft.file()).map(|()| moved)
+}
+
 fn there(from: &Path) -> Option<(String, String)> {
     let name = pack::named(from).filter(|name| store::valid(name))?;
     let why = own::fresh(&name).err()?;
@@ -78,7 +88,7 @@ impl Ask {
     fn work(self) -> Option<Result<Done, String>> {
         Some(match self {
             Ask::Read => return None,
-            Ask::Save(name, theme) => own::keep(&name, &theme).map(|()| Done::Saved(name)),
+            Ask::Save(name, draft) => save(&name, *draft).map(|moved| Done::Saved(name, moved)),
             Ask::Copy(from, word, theme) => {
                 own::copied(&from, &word, &theme).map(|name| Done::Copied(from, name))
             }

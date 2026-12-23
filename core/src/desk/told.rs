@@ -37,6 +37,7 @@ impl Desk {
             Told::Done(Ok(done)) => self.done(done),
             Told::Done(Err(why)) => {
                 self.applying = false;
+                self.saving = None;
                 self.failed(why);
             }
             Told::Rest => self.rest(),
@@ -69,9 +70,36 @@ impl Desk {
         if !before.current.is_empty() && before.current != self.shelf.current {
             self.before = Some(before.current);
         }
+        self.catch_up();
         let shelf = &self.shelf;
         self.drafts
             .retain(|name, draft| draft.changes() > 0 && shelf.find(name).is_some());
+    }
+
+    fn catch_up(&mut self) {
+        let mut moved = Vec::new();
+        for (name, draft) in &mut self.drafts {
+            let entry = self.shelf.find(name).filter(|entry| entry.wrong.is_none());
+            let Some(entry) = entry.filter(|entry| !draft.stands_on(&entry.file)) else {
+                continue;
+            };
+            let other = self.saving.as_ref() != Some(name);
+            if draft.over(&entry.file).is_ok() && draft.changes() > 0 && other {
+                moved.push(entry.label.clone());
+            }
+        }
+        let text = match moved.as_slice() {
+            [] => return,
+            [only] => t(
+                "The file of %s has changed; your changes are on top of it now",
+                &[only],
+            ),
+            several => t(
+                "The files of %d themes have changed; your changes are on top of them now",
+                &[&several.len()],
+            ),
+        };
+        self.say(Status::Warn, text);
     }
 
     fn failed(&mut self, why: String) {
@@ -84,13 +112,17 @@ impl Desk {
 
     fn done(&mut self, done: Done) {
         match done {
-            Done::Saved(name) => {
-                self.drafts.remove(&name);
-                self.say(Status::Pass, t("%s is saved", &[&store::pretty(&name)]));
+            Done::Saved(name, moved) => {
+                self.saving = None;
+                let text = match moved {
+                    true => "%s is saved, on top of what had changed in its file",
+                    false => "%s is saved",
+                };
+                self.say(Status::Pass, t(text, &[&store::pretty(&name)]));
                 self.go_on(&name);
             }
             Done::Copied(from, name) => {
-                self.drafts.remove(&from);
+                self.carry(&from, &name);
                 self.arrived(&name, &[]);
                 self.go_on(&name);
             }
@@ -117,6 +149,15 @@ impl Desk {
     fn go_on(&mut self, name: &str) {
         if std::mem::take(&mut self.applying) {
             self.set_in(name);
+        }
+    }
+
+    fn carry(&mut self, from: &str, to: &str) {
+        let draft = self.drafts.remove(from).zip(self.shelf.find(to));
+        if let Some((mut draft, entry)) = draft {
+            if draft.over(&entry.file).is_ok() && draft.changes() > 0 {
+                self.drafts.insert(to.to_string(), draft);
+            }
         }
     }
 
