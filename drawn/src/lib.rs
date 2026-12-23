@@ -10,6 +10,7 @@ mod hexagons;
 mod life;
 mod logo;
 mod noise;
+mod orbits;
 mod paint;
 mod pixels;
 mod planet;
@@ -30,7 +31,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, HEIGHT, render};
 
-pub const STYLES: [&str; 14] = [
+pub const STYLES: [&str; 15] = [
     "contours",
     "cubes",
     "tiles",
@@ -44,10 +45,11 @@ pub const STYLES: [&str; 14] = [
     "sky",
     "sea",
     "planet",
+    "orbits",
     "city",
 ];
 
-const FLAT: [&str; 4] = ["sky", "sea", "planet", "city"];
+const FLAT: [&str; 5] = ["sky", "sea", "planet", "orbits", "city"];
 
 pub const LARGEST: usize = 8192;
 
@@ -68,6 +70,7 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "dither" => Box::new(dither::paint(colours, n, at)),
         "bauhaus" => Box::new(bauhaus::paint(colours, n, at)),
         "city" => Box::new(city::paint(colours, n, at)),
+        "orbits" => Box::new(orbits::paint(colours, n, at)),
         "planet" => Box::new(planet::paint(colours, n, at)),
         "sea" => Box::new(sea::paint(colours, n, at)),
         "sky" => Box::new(sky::paint(colours, n, at)),
