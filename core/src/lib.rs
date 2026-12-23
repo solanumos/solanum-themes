@@ -40,14 +40,14 @@ fn held(waits: Say) -> Result<std::fs::File, String> {
 pub fn set(word: &str, waits: Say) -> Result<Vec<String>, String> {
     let name = store::slug(word);
     let theme = store::load(&name)?;
-    let token =
+    let number =
         switch::want().map_err(|error| t("the switch can't be asked for: %s", &[&error]))?;
     let _held = held(waits)?;
-    if switch::overtaken(&token) {
+    if switch::overtaken(number) {
         return Ok(Vec::new());
     }
     let applied = switch::apply(&name, &theme);
-    switch::done(&token);
+    switch::done(number);
     let mut problems = applied?;
     problems.extend(slow::later());
     Ok(problems)

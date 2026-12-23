@@ -1,6 +1,5 @@
 use std::ffi::OsStr;
 use std::fs::{self, File};
-use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
@@ -40,17 +39,29 @@ fn pending() -> Option<String> {
         .filter(|name| store::valid(name))
 }
 
-pub(crate) fn want() -> io::Result<String> {
-    fs::create_dir_all(state())?;
-    let pid = std::process::id();
-    let unique = RandomState::new().hash_one(pid);
-    let token = format!("{pid}.{unique:016x}\n");
-    atomic::write(&mark(".wanted"), token.as_bytes())?;
-    Ok(token)
+fn asked(name: &str) -> Option<(libc::pid_t, u64)> {
+    let text = atomic::read_text(&mark(name), 256).ok()?;
+    let (pid, number) = text.trim().split_once('.')?;
+    Some((pid.parse().ok()?, number.parse().ok()?))
 }
 
-fn asker(text: &str) -> Option<libc::pid_t> {
-    text.trim().split_once('.')?.0.parse().ok()
+fn token(number: u64) -> String {
+    format!("{}.{number}\n", std::process::id())
+}
+
+pub(crate) fn want() -> io::Result<u64> {
+    fs::create_dir_all(state())?;
+    let asking = File::options()
+        .create(true)
+        .append(true)
+        .open(mark(".asking"))?;
+    if unsafe { libc::flock(asking.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let before = [".wanted", ".done"].into_iter().filter_map(asked);
+    let number = before.map(|(_, number)| number).max().unwrap_or(0) + 1;
+    atomic::write(&mark(".wanted"), token(number).as_bytes())?;
+    Ok(number)
 }
 
 pub(crate) fn alive(pid: libc::pid_t) -> bool {
@@ -59,20 +70,13 @@ pub(crate) fn alive(pid: libc::pid_t) -> bool {
             || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM))
 }
 
-pub(crate) fn overtaken(token: &str) -> bool {
-    let read = |name: &str| {
-        atomic::read_text(&mark(name), 256)
-            .ok()
-            .map(|text| text.trim().to_string())
-    };
-    let Some(wanted) = read(".wanted").filter(|wanted| wanted != token.trim()) else {
-        return false;
-    };
-    asker(&wanted).is_some_and(alive) || read(".done").is_some_and(|done| done == wanted)
+pub(crate) fn overtaken(number: u64) -> bool {
+    asked(".done").is_some_and(|(_, done)| done > number)
+        || asked(".wanted").is_some_and(|(pid, wanted)| wanted > number && alive(pid))
 }
 
-pub(crate) fn done(token: &str) {
-    let _ = atomic::write(&mark(".done"), token.as_bytes());
+pub(crate) fn done(number: u64) {
+    let _ = atomic::write(&mark(".done"), token(number).as_bytes());
 }
 
 pub fn current() -> String {
