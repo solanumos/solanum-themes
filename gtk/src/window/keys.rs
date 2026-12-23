@@ -191,6 +191,7 @@ impl Window {
             _ if enters(key) => {
                 self.apply();
                 self.side.list.enter();
+                self.side.search.select_region(0, -1);
                 true
             }
             _ => false,
