@@ -171,6 +171,7 @@ impl List {
             .property("accessible-role", gtk::AccessibleRole::List)
             .property("halign", gtk::Align::Start)
             .property("valign", gtk::Align::Start)
+            .property("focusable", true)
             .build();
         room.add_css_class("themes");
         room.set_layout_manager(Some(columns.clone()));
@@ -344,6 +345,8 @@ impl List {
         if held {
             self.enter();
         }
+        let waits = self.items.borrow().is_empty();
+        self.room.set_focusable(waits);
         let stepped = self.stepping.get();
         if turned {
             let weak = Rc::downgrade(self);
@@ -364,7 +367,11 @@ impl List {
             return false;
         };
         let items = self.items.borrow();
-        items.iter().any(|item| focus == item.root)
+        focus == self.room || items.iter().any(|item| focus == item.root)
+    }
+
+    pub fn wait(&self) {
+        self.room.grab_focus();
     }
 
     fn rows(&self) -> Vec<(String, gtk::Box)> {

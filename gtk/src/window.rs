@@ -106,6 +106,7 @@ impl Window {
         window.listen();
         window.watch();
         window.catch(true);
+        window.side.list.wait();
         Some(window)
     }
 
@@ -375,7 +376,10 @@ impl Window {
             }
         }
         if shelf && !self.entered.replace(true) {
-            self.side.list.enter();
+            let typed = std::mem::take(&mut self.desk.borrow_mut().query);
+            if !typed.is_empty() {
+                self.search(typed);
+            }
             self.ready();
         }
         let (over, leaving) = {
