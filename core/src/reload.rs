@@ -1,12 +1,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
+use std::time::Duration;
 
 use solanum_common::paths;
 use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
 
 const SECONDS: u64 = 5;
+const GRACE: Duration = Duration::from_secs(1);
 
 fn files() -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(paths::reload_d()) else {
@@ -45,7 +47,8 @@ fn reason(output: &Output) -> String {
 fn one(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_string_lossy().into_owned();
     let program = path.to_string_lossy();
-    match Limit::secs(SECONDS).capture(&program, &[] as &[&str]) {
+    let limit = Limit::secs(SECONDS).grace(GRACE);
+    match limit.capture(&program, &[] as &[&str]) {
         Ok(output) if output.ok() => None,
         Ok(output) => Some(t(
             "reload.d/%s didn't reload: %s",
