@@ -369,6 +369,12 @@ pub(crate) fn follow() -> Result<Vec<String>, String> {
             problems.extend(toolkits::all(&theme));
         }
     }
+    if solanum_background::lines::lost(&link()) {
+        let name = current();
+        if let Ok(theme) = store::load(&name) {
+            problems.extend(solanum_background::apply(&link(), &name, &theme, true));
+        }
+    }
     systemd::ready();
     problems.extend(slow::now());
     Ok(problems)
