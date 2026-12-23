@@ -1,3 +1,4 @@
+mod aurora;
 mod bauhaus;
 pub mod burst;
 mod city;
@@ -31,7 +32,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, HEIGHT, render};
 
-pub const STYLES: [&str; 15] = [
+pub const STYLES: [&str; 16] = [
     "contours",
     "cubes",
     "tiles",
@@ -46,10 +47,11 @@ pub const STYLES: [&str; 15] = [
     "sea",
     "planet",
     "orbits",
+    "aurora",
     "city",
 ];
 
-const FLAT: [&str; 5] = ["sky", "sea", "planet", "orbits", "city"];
+const FLAT: [&str; 6] = ["sky", "sea", "planet", "orbits", "aurora", "city"];
 
 pub const LARGEST: usize = 8192;
 
@@ -69,6 +71,7 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "truchet" => Box::new(truchet::paint(colours, n, at)),
         "dither" => Box::new(dither::paint(colours, n, at)),
         "bauhaus" => Box::new(bauhaus::paint(colours, n, at)),
+        "aurora" => Box::new(aurora::paint(colours, n, at)),
         "city" => Box::new(city::paint(colours, n, at)),
         "orbits" => Box::new(orbits::paint(colours, n, at)),
         "planet" => Box::new(planet::paint(colours, n, at)),
