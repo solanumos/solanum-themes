@@ -1,17 +1,28 @@
+mod aurora;
 mod bauhaus;
+mod bloom;
 pub mod burst;
+mod city;
 mod colours;
 mod contours;
 mod cubes;
 mod dither;
 mod dots;
 mod hexagons;
+mod layers;
 mod life;
 mod logo;
 mod noise;
+mod orbits;
 mod paint;
+mod pixels;
+mod planet;
 mod plates;
+mod rings;
+mod sand;
+mod sea;
 mod shapes;
+mod sky;
 mod tiles;
 mod triangles;
 mod truchet;
@@ -25,7 +36,7 @@ pub use paint::{Image, Rgb};
 use noise::Noise;
 use paint::{Area, HEIGHT, render};
 
-pub const STYLES: [&str; 10] = [
+pub const STYLES: [&str; 20] = [
     "contours",
     "cubes",
     "tiles",
@@ -36,6 +47,20 @@ pub const STYLES: [&str; 10] = [
     "dither",
     "bauhaus",
     "burst",
+    "sky",
+    "sea",
+    "planet",
+    "orbits",
+    "aurora",
+    "city",
+    "rings",
+    "layers",
+    "sand",
+    "bloom",
+];
+
+const FLAT: [&str; 10] = [
+    "sky", "sea", "planet", "orbits", "aurora", "city", "rings", "layers", "sand", "bloom",
 ];
 
 pub const LARGEST: usize = 8192;
@@ -56,6 +81,16 @@ fn painter(style: &str, colours: &Colours, n: Noise, at: Area) -> Painter {
         "truchet" => Box::new(truchet::paint(colours, n, at)),
         "dither" => Box::new(dither::paint(colours, n, at)),
         "bauhaus" => Box::new(bauhaus::paint(colours, n, at)),
+        "aurora" => Box::new(aurora::paint(colours, n, at)),
+        "bloom" => Box::new(bloom::paint(colours, n, at)),
+        "city" => Box::new(city::paint(colours, n, at)),
+        "layers" => Box::new(layers::paint(colours, n, at)),
+        "orbits" => Box::new(orbits::paint(colours, n, at)),
+        "planet" => Box::new(planet::paint(colours, n, at)),
+        "rings" => Box::new(rings::paint(colours, n, at)),
+        "sand" => Box::new(sand::paint(colours, n, at)),
+        "sea" => Box::new(sea::paint(colours, n, at)),
+        "sky" => Box::new(sky::paint(colours, n, at)),
         "burst" => Box::new(logo::paint(colours, &burst::still(), at)),
         _ => Box::new(contours::paint(colours, n, at)),
     }
@@ -69,12 +104,8 @@ pub fn draw(style: &str, colours: &Colours, seed: u32, width: usize, height: usi
     let (width, height) = sized(width, height);
     let n = Noise::new(seed);
     let at = Area::still(width, height);
-    render(
-        width,
-        height,
-        &*painter(style, colours, n, at),
-        Some(n.grain()),
-    )
+    let grain = (!FLAT.contains(&style)).then(|| n.grain());
+    render(width, height, &*painter(style, colours, n, at), grain)
 }
 
 pub fn gradient(top: Rgb, bottom: Rgb, seed: u32, width: usize, height: usize) -> Image {

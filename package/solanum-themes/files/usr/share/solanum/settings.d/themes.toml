@@ -1,0 +1,11 @@
+[[row]]
+name = "appearance.themes"
+page = "appearance"
+section = "Theme"
+after = "appearance.theme"
+label = "Make a theme of your own"
+help = "Every theme drawn, with its colours, fonts, pointer and icons to change in a copy"
+keywords = ["editor", "accent", "contrast", "terminal colours", "copy", "import", "export"]
+kind = "button"
+run = ["solanum-theme"]
+needs = ["/usr/bin/solanum-theme-gtk"]

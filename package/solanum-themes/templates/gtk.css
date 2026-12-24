@@ -1,0 +1,304 @@
+.side {
+  background-color: var(--raise);
+  border-right: 1px solid var(--line);
+}
+
+.side:dir(rtl) {
+  border-right: none;
+  border-left: 1px solid var(--line);
+}
+
+.side > entry {
+  min-height: 24px;
+  margin: 16px;
+}
+
+.side > label.help {
+  margin: 0 16px;
+}
+
+.sides undershoot.bottom {
+  box-shadow: none;
+}
+
+.narrow .side scrollbar.edge:not(.moving):not(:hover) {
+  opacity: 0;
+}
+
+.themes > label.heading {
+  min-height: 16px;
+  padding: 8px 16px 4px;
+}
+
+.themes > row {
+  min-height: 40px;
+  padding: 4px 4px 4px 16px;
+}
+
+.themes > row:dir(rtl) {
+  padding: 4px 16px 4px 4px;
+}
+
+.themes > row:hover {
+  background-color: var(--dim);
+}
+
+.themes > row:selected {
+  background-color: var(--dim);
+  box-shadow: inset 4px 0 0 0 var(--accent);
+}
+
+.narrow .themes > row:selected,
+.themes > row:selected:not(:focus):dir(rtl) {
+  box-shadow: inset -4px 0 0 0 var(--accent);
+}
+
+.narrow .themes > row:selected:not(:focus):dir(rtl) {
+  box-shadow: inset 4px 0 0 0 var(--accent);
+}
+
+.themes > row:focus {
+  background-color: var(--accent);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+.themes > row label.word {
+  color: var(--fg-2);
+}
+
+.themes > row:focus label.word {
+  color: inherit;
+}
+
+.themes > box.more {
+  padding: 8px 15px 16px 16px;
+}
+
+.themes > box.more:dir(rtl) {
+  padding: 8px 16px 16px 15px;
+}
+
+.side > box.foot {
+  padding: 16px;
+  box-shadow: inset 0 1px 0 0 var(--line);
+}
+
+button.flat {
+  min-height: 24px;
+  margin: 0;
+  padding: 4px 8px;
+  border: none;
+  background-color: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg-2);
+  transform: none;
+}
+
+button.flat:hover {
+  background-color: var(--dim);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg);
+}
+
+button.flat:active {
+  background-color: var(--fg);
+  color: var(--bg);
+}
+
+button.back {
+  margin: 16px;
+  padding: 4px 16px 4px 8px;
+}
+
+button.back:dir(rtl) {
+  padding: 4px 8px 4px 16px;
+}
+
+list.values {
+  margin: 0 16px 16px;
+}
+
+.narrow list.values {
+  margin: 0;
+}
+
+list.values > label.heading {
+  min-height: 16px;
+  padding: 24px 16px 8px;
+}
+
+list.values > label.heading.top {
+  padding: 8px 16px 4px;
+}
+
+list.values > row {
+  padding: 0 16px;
+  box-shadow: none;
+}
+
+list.values > row > grid {
+  min-height: 28px;
+  padding: 6px 0;
+}
+
+list.values > row:not(.first) > grid {
+  box-shadow: inset 0 1px 0 0 var(--line);
+}
+
+list.values > row.on > grid,
+list.values > row.on + row > grid,
+list.values > row:hover > grid,
+list.values > row:hover + row > grid,
+list.values > row:focus-within > grid,
+list.values > row:focus-within + row > grid,
+.narrow list.values > row > grid {
+  box-shadow: none;
+}
+
+list.values > row label.label,
+list.values > row label.help {
+  line-height: 15pt;
+}
+
+list.values > row box.says {
+  margin-bottom: 4px;
+}
+
+list.values > row box.mark + label.word {
+  margin-left: 8px;
+}
+
+list.values > row box.mark + label.word:dir(rtl) {
+  margin-right: 8px;
+  margin-left: 0;
+}
+
+list.values > row.on:not(:focus-within) {
+  background-color: var(--dim);
+  box-shadow: inset 4px 0 0 0 var(--accent);
+}
+
+.narrow list.values > row.on:not(:focus-within),
+list.values > row.on:not(:focus-within):dir(rtl) {
+  box-shadow: inset -4px 0 0 0 var(--accent);
+}
+
+.narrow list.values > row.on:not(:focus-within):dir(rtl) {
+  box-shadow: inset 4px 0 0 0 var(--accent);
+}
+
+list.values > row entry,
+list.values > row dropdown > button {
+  min-width: 152px;
+  min-height: 20px;
+  padding: 4px 8px;
+  background-color: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+
+.narrow list.values > row entry,
+.narrow list.values > row dropdown > button {
+  min-width: 117px;
+}
+
+.narrow list.values > row.colour entry {
+  min-width: 63px;
+}
+
+.narrow list.values > row dropdown arrow {
+  margin-left: 4px;
+}
+
+.narrow list.values > row dropdown arrow:dir(rtl) {
+  margin-right: 4px;
+  margin-left: 0;
+}
+
+list.values > row box.says > box.mark {
+  margin-top: 2px;
+}
+
+list.values > row dropdown arrow {
+  opacity: 0;
+}
+
+list.values > row:hover dropdown arrow,
+list.values > row:focus-within dropdown arrow {
+  opacity: 1;
+}
+
+list.values > row:hover entry,
+list.values > row:hover dropdown > button,
+list.values > row:focus-within entry,
+list.values > row:focus-within dropdown > button {
+  box-shadow: inset 0 0 0 1px var(--soft);
+}
+
+list.values > row entry:focus-within {
+  background-color: var(--bg);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--fg);
+}
+
+list.values entry {
+  font-family: "{{ code }}", monospace;
+  font-size: {{ code-size_pt }}pt;
+}
+
+button.offer {
+  min-width: 156px;
+  margin-top: 8px;
+  padding: 4px 8px 4px 4px;
+}
+
+button.offer:dir(rtl) {
+  padding: 4px 4px 4px 8px;
+}
+
+.swatch {
+  border: 1px solid var(--soft);
+}
+
+box.pane {
+  padding: 16px 24px 24px;
+}
+
+.tight box.pane {
+  padding: 16px 20px 20px;
+}
+
+box.faults {
+  min-height: 28px;
+}
+
+box.faults box.mark > label.word {
+  min-width: 0;
+}
+
+box.faults > button.flat {
+  min-height: 20px;
+}
+
+box.notice {
+  padding: 8px 24px 8px 16px;
+  background-color: var(--raise);
+  box-shadow: inset 0 1px 0 0 var(--line);
+}
+
+box.notice:dir(rtl) {
+  padding: 8px 16px 8px 24px;
+}
+
+box.notice.inverted {
+  background-color: var(--fg);
+}
+
+box.hints {
+  padding: 8px 24px 8px 16px;
+}
+
+box.hints:dir(rtl) {
+  padding: 8px 16px 8px 24px;
+}

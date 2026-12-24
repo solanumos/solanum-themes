@@ -1,0 +1,16 @@
+[package]
+name = "solanum-theme-gtk"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[[bin]]
+name = "solanum-theme-gtk"
+path = "src/main.rs"
+
+[dependencies]
+pangocairo = "0.20.7"
+solanum-common = { path = "../../solanum-common", features = ["gtk"] }
+solanum-drawn = { path = "../drawn" }
+themes-core = { path = "../core" }

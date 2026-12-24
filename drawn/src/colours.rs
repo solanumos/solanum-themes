@@ -67,6 +67,10 @@ impl Colours {
         seed(&text)
     }
 
+    pub(crate) fn bright(&self) -> bool {
+        self.light
+    }
+
     pub(crate) fn depths(&self) -> (Rgb, Rgb) {
         let base = self.pick(&["background"]);
         if self.light {
@@ -81,6 +85,15 @@ impl Colours {
     pub(crate) fn wash(&self) -> impl Fn(f64, f64) -> Rgb + Sync + use<> {
         let (base, deep) = self.depths();
         move |x, y| mix(base, deep, smooth(0.0, 1.0, (x + y) / 2.0))
+    }
+
+    pub(crate) fn warm(&self) -> Rgb {
+        let accent = self.pick(&["accent", "orange"]);
+        let (angle, strength) = hue(accent);
+        if strength >= 0.15 && !(60.0..330.0).contains(&angle) {
+            return accent;
+        }
+        self.pick(&["orange", "yellow", "accent"])
     }
 
     pub(crate) fn analogous(&self) -> Rgb {

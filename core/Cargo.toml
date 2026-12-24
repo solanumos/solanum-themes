@@ -1,0 +1,17 @@
+[package]
+name = "themes-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+libc = "0.2.169"
+serde_json = "1.0.139"
+solanum-background = { path = "../background" }
+solanum-common = { path = "../../solanum-common" }
+tar = { version = "0.4.43", default-features = false }
+
+[dev-dependencies]
+png = "0.17.7"
+solanum-drawn = { path = "../drawn" }

@@ -1,7 +1,7 @@
 Package: solanum-themes
 Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
-Depends: solanum-desktop, swaybg, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, gstreamer1.0-gtk4, qt5ct, qt6ct, gnome-themes-extra, libglib2.0-bin, ${shlibs:Depends}
+Depends: solanum-desktop, swaybg, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, gstreamer1.0-gtk4, qt5ct, qt6ct, gnome-themes-extra, libglib2.0-bin, fontconfig, pkexec, ${shlibs:Depends}
 Recommends: solanum-themes-extra, yaru-theme-icon
 Section: x11
 Priority: optional
@@ -10,8 +10,13 @@ Description: Solanum's themes and the switch between them
  solanum-theme gives every program a theme's colours at once: the desktop,
  the bar, the terminal, GTK, Qt and KDE apps, btop, fastfetch, foot,
  alacritty, Neovim, Zed, VS Code, VSCodium, Firefox and the Chromium family.
- Solanum dark and Solanum light come with it, and you can make your own from
- three colours.
+ Solanum dark and Solanum light come with it.
+ .
+ Themes, on Super+Ctrl+T or in a terminal, shows every theme drawn and makes
+ your own, from three colours or a copy: its colours, faces, sizes, pointer
+ and icons, with a word where text is hard to read. A theme of yours goes
+ into one file and comes back from one, and the login screen can follow the
+ theme you set.
  .
  solanum-background sets the wallpaper: the theme's pictures or yours, a
  colour, a drawing in the theme's colours, Life, the burst's loop or a video,

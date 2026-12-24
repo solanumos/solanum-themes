@@ -1,7 +1,6 @@
 [Unit]
 Description=New theme templates from a package
 PartOf=graphical-session.target
-After=graphical-session.target
 
 [Path]
 PathChanged=/usr/share/solanum/templates

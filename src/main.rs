@@ -1,55 +1,60 @@
-mod apps;
-mod chromium;
-mod firefox;
-mod ini;
-mod jsonc;
-mod kde;
-mod legacy;
-mod own;
-mod palette;
-mod reload;
-mod slow;
-mod store;
-mod switch;
-mod systemd;
-mod toolkits;
-mod vscode;
-mod zed;
+mod tui;
 
+use std::env;
 use std::io::{IsTerminal, Write};
-use std::process::ExitCode;
+use std::os::unix::process::CommandExt;
+use std::path::Path;
+use std::process::{Command, ExitCode};
 
-use solanum_common::log;
-use solanum_common::words::t;
+use solanum_common::tui::usable;
+use solanum_common::words::{self, t};
+use solanum_common::{log, print};
+use themes_core::{login, own, pack, palette, store, switch, systemd};
 
-const USAGE: &str = "Usage: solanum-theme set THEME
-       solanum-theme list
-       solanum-theme current
-       solanum-theme make NAME BACKGROUND FOREGROUND ACCENT
-       solanum-theme copy THEME NAME [KEY=#RRGGBB...]
-       solanum-theme change NAME KEY=#RRGGBB...
-       solanum-theme palette THEME [KEY=#RRGGBB...]
-       solanum-theme palette BACKGROUND FOREGROUND ACCENT
-       solanum-theme follow
+const PROGRAM: &str = "solanum-theme";
+const HELP: &str = "\
+solanum-theme: one set of colours, typefaces and sizes for every program
 
-set gives every program the theme's colours; when several switches wait, only
-the last one asked for runs. list names every theme: Solanum's, the ones
-installed with it and yours in ~/.config/solanum/themes. current names the
-theme in use. make makes a theme of your own from three colours like #RRGGBB:
-the rest are worked out, and dark or light follows from the background. copy
-makes your own copy of a theme with any colours changed, and change changes
-one of yours, set again if it's in use. KEY is bg, fg, fg-2, raise, line, dim,
-accent or color0 to color15. palette prints a theme's colours as JSON, each
-with its contrast, and the fixes that would make faint text readable. follow,
-at login and when a package brings new templates, finishes a switch that was
-cut short, fills the theme again for templates that changed and gives the
-theme to Zed, VS Code and VSCodium unless editors=no, which leaves them as
-they are, and to Firefox and closed Chromium, Chrome, Brave and Helium
-profiles unless browsers=no, both in ~/.config/solanum/themes/follow.conf.
-After a switch, follow runs apart, so set doesn't wait for it. Neovim follows
-through LazyVim, or with colorscheme solanum in a config of your own. VS Code
-and VSCodium follow through one extension, Solanum themes, unless you picked a
-theme of your own in them; uninstall the extension and it isn't put back.";
+Usage: solanum-theme [COMMAND]
+
+  (no command)            open the themes, in a window or in this terminal
+  --tui [THEME]           open them in this terminal, at one of them
+
+Themes
+  list                    every one: Solanum's, those installed with it, yours
+  current                 the one in use
+  set THEME               use one, everywhere
+
+Your own themes
+  make NAME BACKGROUND FOREGROUND ACCENT
+                          make one from three colours like #RRGGBB; the rest
+                          are worked out
+  copy THEME NAME [KEY=#RRGGBB...]
+                          copy one, with any colours changed
+  change NAME KEY=#RRGGBB...
+                          change one; KEY is bg, fg, fg-2, raise, line, dim,
+                          accent or color0 to color15
+  remove NAME             move one to the Trash
+  export THEME FILE       put one in a file, pictures too
+  import FILE [NAME]      take such a file in, once it's checked
+
+The login screen
+  login-screen            whether it wears your theme
+  login-screen yes, no    let it, or give it its own colours back; both ask
+                          for an administrator's password
+
+For other programs
+  palette THEME [KEY=#RRGGBB...]
+                          a theme's colours as JSON, and how well each reads
+  palette BACKGROUND FOREGROUND ACCENT
+                          the same for a theme from three colours
+  follow                  finish a switch that was cut short, and give the
+                          theme to programs that came since
+
+Your themes are kept in ~/.config/solanum/themes. A follow.conf there with
+editors=no or browsers=no leaves Zed, VS Code and VSCodium or the browsers as
+they are. Neovim follows through LazyVim, or with colorscheme solanum.";
+const WINDOW: &str = "/usr/bin/solanum-theme-gtk";
 
 fn show(text: &str) -> ExitCode {
     let _ = std::io::stdout().write_all(text.as_bytes());
@@ -57,12 +62,18 @@ fn show(text: &str) -> ExitCode {
 }
 
 fn list() -> ExitCode {
-    let mut out = String::new();
-    for name in store::names() {
-        out.push_str(&store::pretty(&name));
-        out.push('\n');
-    }
-    show(&out)
+    let names = store::names();
+    let now = switch::current();
+    let mark = |name: &String| match print::lit() && *name == now {
+        true => t("in use", &[]).to_uppercase(),
+        false => String::new(),
+    };
+    let rows: Vec<Vec<String>> = names
+        .iter()
+        .map(|name| vec![store::pretty(name), mark(name)])
+        .collect();
+    print::columns(0, &rows);
+    ExitCode::SUCCESS
 }
 
 fn failed(error: &str) -> ExitCode {
@@ -76,7 +87,7 @@ fn palette(words: &[&str]) -> ExitCode {
         return show(&palette::json("", &theme));
     }
     let [word, rest @ ..] = words else {
-        return failed(USAGE);
+        return misused(words);
     };
     let name = store::slug(word);
     let theme = store::read(&name)
@@ -112,45 +123,43 @@ fn change(word: &str, words: &[&str]) -> ExitCode {
     if again { set(word) } else { code }
 }
 
-fn finish(done: Result<Vec<String>, String>) -> ExitCode {
-    match done {
+fn export(word: &str, file: &str) -> ExitCode {
+    let label = store::pretty(&store::slug(word));
+    let to = pack::export(word, Path::new(file), false);
+    made(to.map(|to| t("Wrote %s to %s", &[&label, &to.display()])))
+}
+
+fn import(file: &str, word: Option<&str>) -> ExitCode {
+    let taken = pack::import(Path::new(file), word);
+    let left = taken.as_ref().map(|taken| taken.left.as_slice());
+    for file in left.unwrap_or_default() {
+        eprintln!("{}", t("Left out %s, which a theme can't bring", &[file]));
+    }
+    made(taken.map(|taken| own::made(&taken.name)))
+}
+
+fn waits(text: &str) {
+    eprintln!("{text}");
+}
+
+fn login_screen(on: bool) -> ExitCode {
+    match login::set(on) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => failed(&error),
+    }
+}
+
+fn set(word: &str) -> ExitCode {
+    match themes_core::set(word, &waits) {
         Ok(problems) => {
-            for problem in problems {
+            let terminal = std::io::stdin().is_terminal();
+            for problem in problems.into_iter().chain(login::after(terminal)) {
                 eprintln!("{problem}");
             }
             ExitCode::SUCCESS
         }
         Err(error) => failed(&error),
     }
-}
-
-fn held() -> Result<std::fs::File, ExitCode> {
-    switch::lock().map_err(|error| failed(&t("the theme lock can't be taken: %s", &[&error])))
-}
-
-fn set(word: &str) -> ExitCode {
-    let name = store::slug(word);
-    let theme = match store::load(&name) {
-        Ok(theme) => theme,
-        Err(error) => return failed(&error),
-    };
-    let token = match switch::want() {
-        Ok(token) => token,
-        Err(error) => return failed(&t("the switch can't be asked for: %s", &[&error])),
-    };
-    let _held = match held() {
-        Ok(file) => file,
-        Err(code) => return code,
-    };
-    if switch::overtaken(&token) {
-        return ExitCode::SUCCESS;
-    }
-    let applied = switch::apply(&name, &theme);
-    switch::done(&token);
-    finish(applied.map(|mut problems| {
-        problems.extend(slow::later());
-        problems
-    }))
 }
 
 fn follow() -> ExitCode {
@@ -162,15 +171,8 @@ fn follow() -> ExitCode {
             log::warn(text);
         }
     };
-    let held = switch::lock().map_err(|error| t("the theme lock can't be taken: %s", &[&error]));
-    match held.and_then(|_held| switch::follow()) {
-        Ok(problems) => {
-            problems.iter().for_each(|problem| say(problem));
-            if slow::editors() {
-                vscode::refresh().iter().for_each(|problem| say(problem));
-            }
-            ExitCode::SUCCESS
-        }
+    match themes_core::follow(&waits, &say) {
+        Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             say(&error);
             ExitCode::FAILURE
@@ -182,10 +184,29 @@ fn current() -> ExitCode {
     show(&format!("{}\n", store::pretty(&switch::current())))
 }
 
+fn misused(words: &[&str]) -> ExitCode {
+    print::misused(PROGRAM, &t(HELP, &[]), words);
+    ExitCode::from(2)
+}
+
+fn open() -> ExitCode {
+    let display = env::var_os("WAYLAND_DISPLAY").is_some();
+    if display && Path::new(WINDOW).exists() {
+        let error = Command::new(WINDOW).exec();
+        return failed(&t("%s didn't start: %s", &[&WINDOW, &error]));
+    }
+    if usable() {
+        tui::open(None)
+    } else {
+        misused(&[])
+    }
+}
+
 fn main() -> ExitCode {
     systemd::take();
-    log::start("solanum-theme");
-    let args: Vec<String> = std::env::args_os()
+    log::start(PROGRAM);
+    words::start("solanum-themes");
+    let args: Vec<String> = env::args_os()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
@@ -195,14 +216,23 @@ fn main() -> ExitCode {
         ["list"] => list(),
         ["current"] => current(),
         ["follow"] => follow(),
+        ["login-screen"] => show(if login::follows() { "yes\n" } else { "no\n" }),
+        ["login-screen", "yes"] => login_screen(true),
+        ["login-screen", "no"] => login_screen(false),
         ["palette", rest @ ..] if !rest.is_empty() => palette(rest),
         ["make", name, rest @ ..] if rest.len() == 3 => make(name, rest),
         ["copy", from, name, rest @ ..] => made(own::copy(from, name, rest)),
         ["change", name, rest @ ..] if !rest.is_empty() => change(name, rest),
-        ["-h" | "--help"] => show(USAGE),
-        _ => {
-            eprint!("{USAGE}");
-            ExitCode::from(2)
+        ["remove", name] => made(own::remove(name)),
+        ["export", name, file] => export(name, file),
+        ["import", file, rest @ ..] if rest.len() <= 1 => import(file, rest.first().copied()),
+        [] => open(),
+        ["--tui"] => tui::open(None),
+        ["--tui", name] => tui::open(Some(store::slug(name))),
+        ["-h" | "--help"] => {
+            print::help(&t(HELP, &[]));
+            ExitCode::SUCCESS
         }
+        words => misused(words),
     }
 }

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Themes
+Comment=Pick a theme, or make one of your own
+Exec=solanum-theme
+Icon=preferences-desktop-theme
+Terminal=false
+StartupNotify=true
+Categories=Settings;DesktopSettings;
+Keywords=theme;colours;colors;dark;light;accent;fonts;pointer;cursor;icons;contrast;terminal;

@@ -189,15 +189,27 @@ pub fn referenced() -> HashSet<PathBuf> {
     };
     for entry in entries.flatten() {
         let conf = entry.path().join("desktop").join(FILE);
-        let Ok(text) = atomic::read_text(&conf, MOST) else {
-            continue;
-        };
-        for line in text.lines() {
-            let fields: Vec<&str> = line.split_whitespace().collect();
-            if let ["output", _, "bg", file, ..] = fields.as_slice() {
-                used.insert(PathBuf::from(file));
-            }
+        if let Ok(text) = atomic::read_text(&conf, MOST) {
+            used.extend(files(&text));
         }
     }
     used
+}
+
+fn files(text: &str) -> Vec<PathBuf> {
+    text.lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            match fields.as_slice() {
+                ["output", _, "bg", _, "solid_color"] => None,
+                ["output", _, "bg", file, ..] => Some(PathBuf::from(file)),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+pub fn lost(folder: &Path) -> bool {
+    let text = atomic::read_text(&folder.join("desktop").join(FILE), MOST).unwrap_or_default();
+    files(&text).iter().any(|file| !file.is_file())
 }
