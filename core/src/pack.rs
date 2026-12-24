@@ -380,8 +380,11 @@ pub fn import(from: &Path, word: Option<&str>) -> Result<Taken, String> {
 pub fn named(from: &Path) -> Option<String> {
     let mut name = None;
     let mut archive = open(from).ok()?;
-    let first = walk(&mut archive, |_, path| {
-        name = Some(store::slug(parts(path)?[0]));
+    let first = walk(&mut archive, |entry, path| {
+        let parts = parts(path)?;
+        if parts.len() > 1 || entry.header().entry_type().is_dir() {
+            name = Some(store::slug(parts[0]));
+        }
         Ok(false)
     });
     first.ok().and(name)
