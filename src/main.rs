@@ -6,56 +6,54 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
-use solanum_common::log;
 use solanum_common::tui::usable;
 use solanum_common::words::{self, t};
+use solanum_common::{log, print};
 use themes_core::{login, own, pack, palette, store, switch, systemd};
 
-const USAGE: &str = "Usage: solanum-theme [--tui [THEME]]
-       solanum-theme set THEME
-       solanum-theme list
-       solanum-theme current
-       solanum-theme make NAME BACKGROUND FOREGROUND ACCENT
-       solanum-theme copy THEME NAME [KEY=#RRGGBB...]
-       solanum-theme change NAME KEY=#RRGGBB...
-       solanum-theme remove NAME
-       solanum-theme export THEME FILE
-       solanum-theme import FILE [NAME]
-       solanum-theme palette THEME [KEY=#RRGGBB...]
-       solanum-theme palette BACKGROUND FOREGROUND ACCENT
-       solanum-theme follow
-       solanum-theme login-screen [yes|no]
+const PROGRAM: &str = "solanum-theme";
+const HELP: &str = "\
+solanum-theme: one set of colours, typefaces and sizes for every program
 
-With no words it opens the themes in their window, or in the terminal when
-there's no desktop; --tui opens them in the terminal either way. There you try
-a theme's colours, faces and sizes on a drawn desktop, and change your own. In
-the window Enter applies a theme and Space changes it; ? shows every key.
+Usage: solanum-theme [COMMAND]
 
-set gives every program the theme's colours; when several switches wait, only
-the last one asked for runs. list names every theme: Solanum's, the ones
-installed with it and yours in ~/.config/solanum/themes. current names the
-theme in use. make makes a theme of your own from three colours like #RRGGBB:
-the rest are worked out, and dark or light follows from the background. copy
-makes your own copy of a theme with any colours changed, and change changes
-one of yours, set again if it's in use. KEY is bg, fg, fg-2, raise, line, dim,
-accent or color0 to color15. palette prints a theme's colours as JSON, each
-with its contrast, and the fixes that would make faint text readable. follow,
-at login and when a package brings new templates, finishes a switch that was
-cut short, fills the theme again for templates that changed and gives the
-theme to Zed, VS Code and VSCodium unless editors=no, which leaves them as
-they are, and to Firefox and closed Chromium, Chrome, Brave and Helium
-profiles unless browsers=no, both in ~/.config/solanum/themes/follow.conf.
-After a switch, follow runs apart, so set doesn't wait for it. Neovim follows
-through LazyVim, or with colorscheme solanum in a config of your own. VS Code
-and VSCodium follow through one extension, Solanum themes, unless you picked a
-theme of your own in them; uninstall the extension and it isn't put back.
+  (no command)            open the themes, in a window or in this terminal
+  --tui [THEME]           open them in this terminal, at one of them
 
-remove moves a theme of yours to the Trash, unless it's in use. export puts a
-theme's folder in one file, and import takes such a file in as one of yours,
-once it's checked: it holds a theme.toml with good values, pictures and
-nothing that leads out of its folder. login-screen yes gives the login screen
-your theme's colours and faces, now and each time you set a theme, and asks
-for an administrator's password each time; no puts its own back.";
+Themes
+  list                    every one: Solanum's, those installed with it, yours
+  current                 the one in use
+  set THEME               use one, everywhere
+
+Your own themes
+  make NAME BACKGROUND FOREGROUND ACCENT
+                          make one from three colours like #RRGGBB; the rest
+                          are worked out
+  copy THEME NAME [KEY=#RRGGBB...]
+                          copy one, with any colours changed
+  change NAME KEY=#RRGGBB...
+                          change one; KEY is bg, fg, fg-2, raise, line, dim,
+                          accent or color0 to color15
+  remove NAME             move one to the Trash
+  export THEME FILE       put one in a file, pictures too
+  import FILE [NAME]      take such a file in, once it's checked
+
+The login screen
+  login-screen            whether it wears your theme
+  login-screen yes, no    let it, or give it its own colours back; both ask
+                          for an administrator's password
+
+For other programs
+  palette THEME [KEY=#RRGGBB...]
+                          a theme's colours as JSON, and how well each reads
+  palette BACKGROUND FOREGROUND ACCENT
+                          the same for a theme from three colours
+  follow                  finish a switch that was cut short, and give the
+                          theme to programs that came since
+
+Your themes are kept in ~/.config/solanum/themes. A follow.conf there with
+editors=no or browsers=no leaves Zed, VS Code and VSCodium or the browsers as
+they are. Neovim follows through LazyVim, or with colorscheme solanum.";
 const WINDOW: &str = "/usr/bin/solanum-theme-gtk";
 
 fn show(text: &str) -> ExitCode {
@@ -64,12 +62,18 @@ fn show(text: &str) -> ExitCode {
 }
 
 fn list() -> ExitCode {
-    let mut out = String::new();
-    for name in store::names() {
-        out.push_str(&store::pretty(&name));
-        out.push('\n');
-    }
-    show(&out)
+    let names = store::names();
+    let now = switch::current();
+    let mark = |name: &String| match print::lit() && *name == now {
+        true => t("in use", &[]).to_uppercase(),
+        false => String::new(),
+    };
+    let rows: Vec<Vec<String>> = names
+        .iter()
+        .map(|name| vec![store::pretty(name), mark(name)])
+        .collect();
+    print::columns(0, &rows);
+    ExitCode::SUCCESS
 }
 
 fn failed(error: &str) -> ExitCode {
@@ -83,7 +87,7 @@ fn palette(words: &[&str]) -> ExitCode {
         return show(&palette::json("", &theme));
     }
     let [word, rest @ ..] = words else {
-        return failed(USAGE);
+        return misused(words);
     };
     let name = store::slug(word);
     let theme = store::read(&name)
@@ -180,8 +184,8 @@ fn current() -> ExitCode {
     show(&format!("{}\n", store::pretty(&switch::current())))
 }
 
-fn usage() -> ExitCode {
-    eprint!("{USAGE}");
+fn misused(words: &[&str]) -> ExitCode {
+    print::misused(PROGRAM, &t(HELP, &[]), words);
     ExitCode::from(2)
 }
 
@@ -191,12 +195,16 @@ fn open() -> ExitCode {
         let error = Command::new(WINDOW).exec();
         return failed(&t("%s didn't start: %s", &[&WINDOW, &error]));
     }
-    if usable() { tui::open(None) } else { usage() }
+    if usable() {
+        tui::open(None)
+    } else {
+        misused(&[])
+    }
 }
 
 fn main() -> ExitCode {
     systemd::take();
-    log::start("solanum-theme");
+    log::start(PROGRAM);
     words::start("solanum-themes");
     let args: Vec<String> = env::args_os()
         .skip(1)
@@ -221,7 +229,10 @@ fn main() -> ExitCode {
         [] => open(),
         ["--tui"] => tui::open(None),
         ["--tui", name] => tui::open(Some(store::slug(name))),
-        ["-h" | "--help"] => show(USAGE),
-        _ => usage(),
+        ["-h" | "--help"] => {
+            print::help(&t(HELP, &[]));
+            ExitCode::SUCCESS
+        }
+        words => misused(words),
     }
 }

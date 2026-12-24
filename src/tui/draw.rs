@@ -22,6 +22,7 @@ const TALLEST: u16 = 22;
 const LABEL: usize = 16;
 const NAME: usize = 20;
 const NOTICE: usize = 3;
+const APART: usize = 3;
 const STRIP: [&str; 10] = [
     "bg", "fg", "fg-2", "accent", "color1", "color2", "color3", "color4", "color5", "color6",
 ];
@@ -148,7 +149,7 @@ impl Pen<'_> {
     fn item(&mut self, y: u16, on: bool, item: &Item) {
         match item {
             Item::Head(text) => {
-                self.put(2, y, text, bold());
+                self.put(2, y, &text.to_uppercase(), dim());
             }
             Item::Theme { name, strip, word } => self.theme(y, on, name, strip, word),
             Item::Value { line, shown, whole } => self.value(y, on, line, shown, *whole),
@@ -189,21 +190,21 @@ impl Pen<'_> {
     }
 
     fn hints(&mut self, y: u16, hints: &[Hint]) {
-        let said = |(keys, does): &Hint| format!("{keys} {does}");
-        let room = usize::from(self.area.width);
+        let long = |(keys, does): &Hint| keys.chars().count() + does.chars().count() + 1 + APART;
         let (own, last) = hints.split_at(hints.len().saturating_sub(2));
-        let end: Vec<String> = last.iter().map(said).collect();
-        let end = end.join(" · ");
-        let mut text = String::new();
-        for hint in own.iter().map(said) {
-            let long = text.chars().count() + hint.chars().count() + end.chars().count() + 6;
-            if long <= room {
-                text.push_str(&hint);
-                text.push_str(" · ");
-            }
+        let mut room = usize::from(self.area.width) + APART;
+        room = room.saturating_sub(last.iter().map(long).sum());
+        let own = own.iter().filter(|hint| {
+            let fits = long(hint) <= room;
+            room -= if fits { long(hint) } else { 0 };
+            fits
+        });
+        let shown: Vec<&Hint> = own.chain(last).collect();
+        let mut x = 0;
+        for (keys, does) in shown {
+            x = self.put(x, y, keys, plain());
+            x = self.put(x, y, &format!(" {does}"), dim()) + APART as u16;
         }
-        text.push_str(&end);
-        self.put(0, y, &text, dim());
     }
 }
 

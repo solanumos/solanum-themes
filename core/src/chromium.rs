@@ -63,11 +63,10 @@ fn paint(path: &Path, wanted: [i64; 2], painted: &mut Map<String, Value>) -> Opt
         return left("has a browser.theme that isn't an object");
     };
     let place = path.to_string_lossy().into_owned();
-    let last = painted
-        .get(&place)
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    let last = match painted.get(&place).and_then(Value::as_array) {
+        Some(last) => last.clone(),
+        None => given(theme),
+    };
     let mut ours = Vec::new();
     let mut changed = false;
     for (index, (key, value)) in KEYS.into_iter().zip(wanted).enumerate() {
@@ -91,7 +90,7 @@ fn paint(path: &Path, wanted: [i64; 2], painted: &mut Map<String, Value>) -> Opt
     None
 }
 
-fn colour(name: &str) -> Option<(Colour, bool)> {
+fn values(name: &str) -> Option<[i64; 2]> {
     let theme = store::load(name).ok()?;
     let own = store::folder(name)
         .and_then(|folder| atomic::read_text(&folder.join("chromium.theme"), 64).ok())
@@ -106,19 +105,27 @@ fn colour(name: &str) -> Option<(Colour, bool)> {
             };
             Colour::parse(&format!("#{r:02X}{g:02X}{b:02X}"))
         });
-    Some((
-        own.unwrap_or(theme.colour("bg")),
-        theme.value("mode") == Some("dark"),
-    ))
+    let colour = own.unwrap_or(theme.colour("bg")).to_string();
+    let rgb = i64::from_str_radix(&colour[1..], 16).unwrap_or(0);
+    let argb = i64::from((0xFF00_0000 | rgb) as u32 as i32);
+    let dark = theme.value("mode") == Some("dark");
+    Some([argb, if dark { 2 } else { 1 }])
+}
+
+fn given(theme: &Map<String, Value>) -> Vec<Value> {
+    let now = KEYS.map(|key| theme.get(key).cloned().unwrap_or_default());
+    let mut made = store::names().into_iter().filter_map(|name| values(&name));
+    if now[0].is_i64() && made.any(|made| made.map(Value::from) == now) {
+        now.to_vec()
+    } else {
+        Vec::new()
+    }
 }
 
 pub fn follow() -> Vec<String> {
-    let Some((colour, dark)) = colour(&switch::current()) else {
+    let Some(wanted) = values(&switch::current()) else {
         return Vec::new();
     };
-    let rgb = i64::from_str_radix(&colour.to_string()[1..], 16).unwrap_or(0);
-    let argb = i64::from((0xFF00_0000 | rgb) as u32 as i32);
-    let scheme = if dark { 2 } else { 1 };
     let before: Map<String, Value> = atomic::read_text(&record(), 1 << 20)
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
@@ -145,7 +152,7 @@ pub fn follow() -> Vec<String> {
                 ));
                 continue;
             }
-            problems.extend(paint(&prefs, [argb, scheme], &mut painted));
+            problems.extend(paint(&prefs, wanted, &mut painted));
         }
     }
     if painted != before {

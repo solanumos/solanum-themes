@@ -340,9 +340,10 @@ fn chosen(text: &str, label: &str) -> Option<String> {
     }
     let (open, found) = jsonc::members(text)?;
     let Some(member) = found.iter().rev().find(|member| member.name == KEY) else {
-        let end = if found.is_empty() { "\n" } else { "," };
+        let line = jsonc::line(text);
+        let end = if found.is_empty() { line } else { "," };
         return Some(format!(
-            "{}\n    {pair}{end}{}",
+            "{}{line}    {pair}{end}{}",
             &text[..=open],
             &text[open + 1..]
         ));
