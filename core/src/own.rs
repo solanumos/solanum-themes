@@ -200,8 +200,23 @@ fn mine(name: &str) -> Result<(), String> {
     Err(t(text, &[&store::pretty(name), &name]))
 }
 
+fn noted(name: &str) -> Result<(), String> {
+    let file = paths::yours("themes").join(name).join("theme.toml");
+    let notes = |text: String| {
+        let mut lines = text.lines().map(str::trim_start);
+        lines.any(|line| line.starts_with('#') || line.starts_with('['))
+    };
+    if !fs::read_to_string(&file).is_ok_and(notes) {
+        return Ok(());
+    }
+    fs::copy(&file, file.with_extension("toml.bak"))
+        .map(drop)
+        .map_err(|error| t("%s can't be written: %s", &[&file.display(), &error]))
+}
+
 pub fn keep(name: &str, theme: &Theme) -> Result<(), String> {
     mine(name)?;
+    noted(name)?;
     save(name, &theme.to_string()).map(drop)
 }
 
