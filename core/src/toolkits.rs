@@ -12,6 +12,8 @@ use solanum_common::{fs as atomic, paths};
 use crate::{apps, ini, installed, kde, switch};
 
 pub const INTERFACE: &str = "org.gnome.desktop.interface";
+pub const MADE: &str = "as-made";
+const MOST: u64 = 1 << 20;
 
 fn xdg(name: &str, fallback: &str) -> PathBuf {
     env::var_os(name)
@@ -29,7 +31,7 @@ pub fn data() -> PathBuf {
 }
 
 pub fn yours(path: &Path) -> Result<String, String> {
-    match atomic::read(path, 1 << 20) {
+    match atomic::read(path, MOST) {
         Ok(data) => String::from_utf8(data)
             .map_err(|_| t("%s isn't UTF-8, so it's left as it is", &[&path.display()])),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
@@ -46,6 +48,44 @@ pub fn filled(file: &str) -> PathBuf {
 
 pub fn ours(link: &Path) -> bool {
     fs::read_link(link).is_ok_and(|target| target.starts_with(switch::link()))
+}
+
+fn typed() -> [(&'static str, PathBuf); 8] {
+    [
+        ("alacritty.toml", config().join("alacritty/alacritty.toml")),
+        ("btop.theme", config().join("btop/themes/solanum.theme")),
+        ("fastfetch.jsonc", config().join("fastfetch/config.jsonc")),
+        ("foot.ini", config().join("foot/foot.ini")),
+        ("gtk3.css", config().join("gtk-3.0/gtk.css")),
+        ("gtk4.css", config().join("gtk-4.0/gtk.css")),
+        ("neovim.lua", config().join("nvim/lua/plugins/solanum.lua")),
+        ("nvim.lua", data().join("nvim/site/colors/solanum.lua")),
+    ]
+}
+
+pub fn keep_typed() -> Vec<String> {
+    let mut problems = Vec::new();
+    for (file, link) in typed() {
+        let target = filled(file);
+        if !fs::read_link(&link).is_ok_and(|now| now == target) {
+            continue;
+        }
+        let made = switch::link().join(MADE).join(file);
+        let (Ok(now), Ok(before)) = (atomic::read(&target, MOST), atomic::read(&made, MOST)) else {
+            continue;
+        };
+        if now == before {
+            continue;
+        }
+        problems.push(match atomic::install(&link, &now, 0o644) {
+            Ok(()) => t(
+                "%s has your changes, so it no longer follows the theme; delete it to follow again",
+                &[&link.display()],
+            ),
+            Err(error) => t("%s can't be written: %s", &[&link.display(), &error]),
+        });
+    }
+    problems
 }
 
 fn link_as(file: &str, link: &Path, poke: bool) -> Option<String> {

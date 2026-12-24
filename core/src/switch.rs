@@ -243,10 +243,15 @@ fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Result<String, Str
             Some(key) => asks(source.as_deref().unwrap_or(&template), key),
             None => failed(error.to_string()),
         })?;
-        let target = into.join(&relative);
-        fs::create_dir_all(target.parent().unwrap_or(into))
-            .and_then(|()| fs::write(&target, filled))
-            .map_err(|error| failed(error.to_string()))?;
+        let put = |target: PathBuf| {
+            fs::create_dir_all(target.parent().unwrap_or(into))
+                .and_then(|()| fs::write(&target, &filled))
+                .map_err(|error| failed(error.to_string()))
+        };
+        put(into.join(&relative))?;
+        if let Ok(name) = relative.strip_prefix("themes") {
+            put(into.join(toolkits::MADE).join(name))?;
+        }
     }
     Ok(format!("{hash:016x}\n"))
 }
@@ -330,6 +335,7 @@ pub(crate) fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     pointer::into(&into, theme).map_err(failed)?;
     settle(&into).map_err(failed)?;
     let pointed = before.is_some_and(|before| pointer::had(&state().join(before.to_string())));
+    problems.extend(toolkits::keep_typed());
     let target = Path::new("themes").join(number.to_string());
     atomic::link(&target, &link())
         .map_err(|error| undone(t("the theme link can't change: %s", &[&error])))?;
