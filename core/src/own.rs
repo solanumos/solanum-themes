@@ -24,7 +24,7 @@ pub fn fresh(word: &str) -> Result<String, String> {
     let name = store::slug(word);
     if !store::valid(&name) {
         return Err(t(
-            "%s can't name a theme; use letters, digits and dashes",
+            "%s can't name a theme; use the letters a to z, digits and dashes",
             &[&word],
         ));
     }
