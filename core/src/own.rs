@@ -48,6 +48,10 @@ pub fn save(name: &str, text: &str) -> Result<PathBuf, String> {
     Ok(folder)
 }
 
+fn discard(name: &str) {
+    let _ = fs::remove_dir_all(paths::yours("themes").join(name));
+}
+
 pub fn made(name: &str) -> String {
     let folder = paths::yours("themes").join(name);
     t("Made %s in %s", &[&store::pretty(name), &folder.display()])
@@ -56,7 +60,7 @@ pub fn made(name: &str) -> String {
 pub fn created(word: &str, [background, text, accent]: [Colour; 3]) -> Result<String, String> {
     let name = fresh(word)?;
     let theme = palette(background, text, accent);
-    save(&name, &store::written(&theme, &[]))?;
+    save(&name, &store::written(&theme, &[])).inspect_err(|_| discard(&name))?;
     Ok(name)
 }
 
@@ -117,7 +121,10 @@ pub fn changed(source: &Theme, changes: &[(&str, Colour)]) -> Result<Theme, Stri
 }
 
 fn picture(from: &Path, into: &Path) -> io::Result<()> {
-    let file = from.canonicalize()?;
+    let file = match from.canonicalize() {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        file => file?,
+    };
     if file.starts_with(paths::package("themes")) {
         return atomic::link(&file, into);
     }
@@ -152,11 +159,14 @@ pub fn yours(name: &str) -> bool {
 
 pub fn copied(from: &str, word: &str, theme: &Theme) -> Result<String, String> {
     let name = fresh(word)?;
-    let folder = save(&name, &theme.to_string())?;
-    if let Some(source) = store::folder(from) {
-        pictures(&source, &folder)
-            .map_err(|error| t("the pictures can't be linked: %s", &[&error]))?;
-    }
+    let fill = |folder: PathBuf| match store::folder(from) {
+        Some(source) => pictures(&source, &folder)
+            .map_err(|error| t("the pictures can't be linked: %s", &[&error])),
+        None => Ok(()),
+    };
+    save(&name, &theme.to_string())
+        .and_then(fill)
+        .inspect_err(|_| discard(&name))?;
     Ok(name)
 }
 
