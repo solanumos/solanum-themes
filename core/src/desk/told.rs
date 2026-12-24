@@ -52,8 +52,8 @@ impl Desk {
                 return self.set_in(&next);
             }
         }
-        let failed = |notice: &Notice| notice.status == Status::Fail;
-        if self.notice.as_ref().is_some_and(failed) {
+        let amiss = |notice: &Notice| matches!(notice.status, Status::Fail | Status::Warn);
+        if self.notice.as_ref().is_some_and(amiss) {
             self.leaving = false;
         }
     }
