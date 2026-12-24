@@ -7,7 +7,7 @@ use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
 use crate::palette::KEYS;
-use crate::{store, switch};
+use crate::{pack, store, switch};
 
 pub fn colour(word: &str) -> Option<Colour> {
     Colour::parse(&format!("#{}", word.strip_prefix('#').unwrap_or(word)))
@@ -157,12 +157,28 @@ pub fn yours(name: &str) -> bool {
     store::folder(name).as_deref() == Some(own.as_path())
 }
 
+fn extras(from: &Path, into: &Path) -> io::Result<()> {
+    for file in pack::EXTRAS {
+        let extra = from.join(file);
+        if extra.is_file() {
+            fs::copy(extra, into.join(file))?;
+        }
+    }
+    Ok(())
+}
+
 pub fn copied(from: &str, word: &str, theme: &Theme) -> Result<String, String> {
     let name = fresh(word)?;
-    let fill = |folder: PathBuf| match store::folder(from) {
-        Some(source) => pictures(&source, &folder)
-            .map_err(|error| t("the pictures can't be linked: %s", &[&error])),
-        None => Ok(()),
+    let same = store::read(from).is_ok_and(|source| source.colour("bg") == theme.colour("bg"));
+    let fill = |folder: PathBuf| {
+        let Some(source) = store::folder(from) else {
+            return Ok(());
+        };
+        if same {
+            extras(&source, &folder)
+                .map_err(|error| t("%s can't be written: %s", &[&folder.display(), &error]))?;
+        }
+        pictures(&source, &folder).map_err(|error| t("the pictures can't be linked: %s", &[&error]))
     };
     save(&name, &theme.to_string())
         .and_then(fill)
