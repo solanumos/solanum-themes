@@ -502,6 +502,13 @@ fn list_screens() -> ExitCode {
     show(&text)
 }
 
+fn carried(file: &Path, name: &str) -> Option<PathBuf> {
+    let there = theme::folder_of(name)?
+        .join("backgrounds")
+        .join(file.file_name()?);
+    (file.canonicalize().ok()? == there.canonicalize().ok()?).then_some(there)
+}
+
 fn into(folder: &str, name: &str) -> ExitCode {
     let folder = Path::new(folder);
     if !theme::valid(name) || !folder.is_absolute() || !folder.is_dir() {
@@ -513,7 +520,11 @@ fn into(folder: &str, name: &str) -> ExitCode {
     if let Some(Shown::Picture(file)) = Shown::read() {
         let elsewhere = pictures::theme_of(&file).is_some_and(|other| other != name);
         if elsewhere && !(keep && pictures::own(&file)) {
-            if let Err(error) = Shown::forget() {
+            let followed = match carried(&file, name) {
+                Some(there) => Shown::Picture(there).write(),
+                None => Shown::forget(),
+            };
+            if let Err(error) = followed {
                 problems.push(t("the wallpaper can't follow the theme: %s", &[&error]));
             }
         }
@@ -521,16 +532,18 @@ fn into(folder: &str, name: &str) -> ExitCode {
     let picks = shown::picks();
     let kept: Vec<Pick> = picks
         .iter()
-        .filter(|pick| {
-            pick.theme.is_empty() || pick.theme == name || (keep && pictures::own(&pick.file))
-        })
-        .map(|pick| Pick {
-            theme: if pick.theme.is_empty() {
-                String::new()
-            } else {
-                name.to_string()
-            },
-            ..pick.clone()
+        .filter_map(|pick| {
+            if pick.theme.is_empty() {
+                return Some(pick.clone());
+            }
+            let there = carried(&pick.file, name);
+            let stays =
+                pick.theme == name || there.is_some() || (keep && pictures::own(&pick.file));
+            stays.then(|| Pick {
+                theme: name.to_string(),
+                file: there.unwrap_or_else(|| pick.file.clone()),
+                ..pick.clone()
+            })
         })
         .collect();
     if kept != picks {
