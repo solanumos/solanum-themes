@@ -370,7 +370,11 @@ pub(crate) fn follow() -> Result<Vec<String>, String> {
             Ok(theme) => (name, theme),
             Err(error) => {
                 problems.push(error);
-                (DEFAULT.to_string(), store::load(DEFAULT)?)
+                let before = store::folder(&name).and_then(|_| worn());
+                match before.and_then(|theme| store::merged(&theme).ok()) {
+                    Some(theme) => (name, theme),
+                    None => (DEFAULT.to_string(), store::load(DEFAULT)?),
+                }
             }
         };
         problems.extend(apply(&name, &theme)?);
