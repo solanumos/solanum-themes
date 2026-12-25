@@ -269,6 +269,10 @@ fn stale() -> bool {
     atomic::read_text(&link().join("themes/filled"), 64).map_or(true, |text| text != fingerprint())
 }
 
+pub(crate) fn behind() -> bool {
+    shown().is_some() && stale()
+}
+
 fn settle(folder: &Path) -> io::Result<()> {
     let handle = File::open(folder)?;
     if unsafe { libc::syncfs(handle.as_raw_fd()) } != 0 {
@@ -364,7 +368,7 @@ pub(crate) fn follow() -> Result<Vec<String>, String> {
                 let _ = fs::remove_file(mark(".pending"));
             }
         }
-    } else if shown().is_some() && stale() {
+    } else if behind() {
         let name = current();
         let (name, theme) = match store::load(&name) {
             Ok(theme) => (name, theme),

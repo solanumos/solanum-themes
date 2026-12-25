@@ -29,7 +29,13 @@ mod toolkits;
 mod vscode;
 mod zed;
 
+use std::thread;
+use std::time::Duration;
+
 use solanum_common::words::t;
+
+const TURNS: usize = 4;
+const APART: Duration = Duration::from_secs(1);
 
 type Say<'a> = &'a dyn Fn(&str);
 
@@ -54,8 +60,14 @@ pub fn set(word: &str, waits: Say) -> Result<Vec<String>, String> {
 }
 
 pub fn follow(waits: Say, say: Say) -> Result<(), String> {
-    let problems = held(waits).and_then(|_held| switch::follow())?;
-    problems.iter().for_each(|problem| say(problem));
+    for _ in 0..TURNS {
+        let problems = held(waits).and_then(|_held| switch::follow())?;
+        problems.iter().for_each(|problem| say(problem));
+        if !switch::behind() {
+            break;
+        }
+        thread::sleep(APART);
+    }
     apps::nudge();
     if slow::editors() {
         vscode::refresh().iter().for_each(|problem| say(problem));
