@@ -30,7 +30,34 @@ pub struct Taken {
     pub left: Vec<String>,
 }
 
-struct Folder(PathBuf);
+pub(crate) struct Folder(PathBuf);
+
+impl Folder {
+    pub(crate) fn begin() -> io::Result<Folder> {
+        let root = paths::yours("themes");
+        fs::create_dir_all(&root)?;
+        for entry in fs::read_dir(&root)?.flatten() {
+            let file = entry.file_name();
+            let pid = file.to_str().and_then(|file| file.strip_prefix(TAKING));
+            let pid = pid.and_then(|pid| pid.parse().ok());
+            if pid.is_some_and(|pid| !switch::alive(pid)) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+        let folder = root.join(format!("{TAKING}{}", std::process::id()));
+        DirBuilder::new().mode(0o700).create(&folder)?;
+        Ok(Folder(folder))
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub(crate) fn settle(self, name: &str) -> io::Result<()> {
+        fs::set_permissions(&self.0, Permissions::from_mode(0o755))?;
+        fs::rename(&self.0, paths::yours("themes").join(name))
+    }
+}
 
 impl Drop for Folder {
     fn drop(&mut self) {
@@ -233,20 +260,8 @@ struct Taking {
 
 impl Taking {
     fn begin() -> io::Result<Taking> {
-        let root = paths::yours("themes");
-        fs::create_dir_all(&root)?;
-        for entry in fs::read_dir(&root)?.flatten() {
-            let file = entry.file_name();
-            let pid = file.to_str().and_then(|file| file.strip_prefix(TAKING));
-            let pid = pid.and_then(|pid| pid.parse().ok());
-            if pid.is_some_and(|pid| !switch::alive(pid)) {
-                let _ = fs::remove_dir_all(entry.path());
-            }
-        }
-        let folder = root.join(format!("{TAKING}{}", std::process::id()));
-        DirBuilder::new().mode(0o700).create(&folder)?;
         Ok(Taking {
-            folder: Folder(folder),
+            folder: Folder::begin()?,
             from: String::new(),
             left: Vec::new(),
         })
@@ -332,10 +347,7 @@ impl Taking {
 
     fn finish(self, word: Option<&str>) -> Result<Taken, String> {
         let name = own::fresh(word.unwrap_or(&self.from))?;
-        let into = paths::yours("themes").join(&name);
-        fs::set_permissions(&self.folder.0, Permissions::from_mode(0o755))
-            .and_then(|()| fs::rename(&self.folder.0, into))
-            .map_err(failed)?;
+        self.folder.settle(&name).map_err(failed)?;
         Ok(Taken {
             name,
             left: self.left,
