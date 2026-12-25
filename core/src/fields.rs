@@ -157,7 +157,7 @@ pub const FIELDS: [Field; 34] = [
         "Text font",
         "What you read in Solanum's windows and notifications",
     ),
-    field(FONTS, Kind::Size, "body-size", "Body size", "In pixels"),
+    field(FONTS, Kind::Size, "body-size", "Text size", "In pixels"),
     field(
         FONTS,
         Kind::Face,
