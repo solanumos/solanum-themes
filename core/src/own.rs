@@ -202,11 +202,8 @@ fn mine(name: &str) -> Result<(), String> {
 
 fn noted(name: &str) -> Result<(), String> {
     let file = paths::yours("themes").join(name).join("theme.toml");
-    let notes = |text: String| {
-        let mut lines = text.lines().map(str::trim_start);
-        lines.any(|line| line.starts_with('#') || line.starts_with('['))
-    };
-    if !fs::read_to_string(&file).is_ok_and(notes) {
+    let loses = |text: String| Theme::parse(&text).map_or(true, |old| old.to_string() != text);
+    if !fs::read_to_string(&file).is_ok_and(loses) {
         return Ok(());
     }
     fs::copy(&file, file.with_extension("toml.bak"))
