@@ -335,6 +335,15 @@ impl Window {
         self.values().enter(None);
     }
 
+    fn show_fault(self: &Rc<Self>) {
+        let lines = self.desk.borrow().lines();
+        let first = lines.iter().find(|line| line.fault.is_some());
+        self.change();
+        if let Some(line) = first {
+            self.values().enter(Some(line.field.key));
+        }
+    }
+
     pub fn come(self: &Rc<Self>, name: Option<String>) {
         self.desk.borrow_mut().stay();
         self.away.set(false);
@@ -555,7 +564,8 @@ impl Window {
             Press::Undo => |desk| {
                 desk.undo();
             },
-            Press::FixAll => |desk| {
+            Press::Faults if !self.changing.get() => return self.show_fault(),
+            Press::Faults => |desk| {
                 desk.fix_all();
             },
         };

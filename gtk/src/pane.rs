@@ -7,7 +7,8 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::{Mark, Slide};
 use solanum_common::status::Status;
 use solanum_common::words::t;
-use themes_core::desk::{Desk, Line};
+use themes_core::contrast::Fault;
+use themes_core::desk::Desk;
 
 use crate::even::Even;
 use crate::grid;
@@ -29,7 +30,7 @@ pub enum Press {
     Export,
     Apply,
     Remove,
-    FixAll,
+    Faults,
 }
 
 type Heard = Rc<dyn Fn(Press)>;
@@ -137,7 +138,7 @@ impl Pane {
         let count = caption("", "help");
         count.set_wrap(true);
         count.set_hexpand(true);
-        let fix = button("Fix them all", Press::FixAll, &heard);
+        let fix = button("Fix them all", Press::Faults, &heard);
         fix.add_css_class("flat");
         fix.set_halign(gtk::Align::Start);
         fix.set_valign(gtk::Align::Center);
@@ -215,7 +216,8 @@ impl Pane {
     }
 
     fn trouble(&self, desk: &Desk, changing: bool) -> bool {
-        let trouble = desk.trouble().filter(|_| changing);
+        let told = changing || desk.on().is_some_and(|entry| entry.yours);
+        let trouble = desk.trouble().filter(|_| told);
         let name = desk.on().map(|entry| entry.name.as_str());
         let name = name.filter(|_| changing).unwrap_or_default().to_string();
         if self.seen.replace(name.clone()) != name {
@@ -233,14 +235,17 @@ impl Pane {
         }
         let fine = || t("Every colour can be read", &[]);
         self.count.set_text(&trouble.clone().unwrap_or_else(fine));
-        let fixes = |line: &&Line| line.fault.as_ref().is_some_and(|fault| fault.fix.is_some());
-        let fixes = desk.lines().iter().filter(fixes).count();
-        let word = match fixes {
-            1 => "Fix it",
-            _ => "Fix them all",
+        let fixed = |fault: &Fault| !changing || fault.fix.is_some();
+        let faults = desk.lines().into_iter().filter_map(|line| line.fault);
+        let many = faults.filter(fixed).count();
+        let word = match (changing, many) {
+            (true, 1) => "Fix it",
+            (true, _) => "Fix them all",
+            (false, 1) => "Show it",
+            (false, _) => "Show them",
         };
         self.fix.set_label(&t(word, &[]));
-        trouble.is_some() && fixes > 0
+        trouble.is_some() && many > 0
     }
 
     fn fold(&self) {
