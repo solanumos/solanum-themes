@@ -1,5 +1,5 @@
 use std::fs::{self, DirBuilder, File, Permissions};
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -92,6 +92,13 @@ fn fits(file: &str, size: u64) -> Result<u64, String> {
     Ok(size)
 }
 
+fn within(size: u64) -> Result<(), String> {
+    if size > LARGEST {
+        return Err(t("it's bigger than %d MB", &[&(LARGEST >> 20)]));
+    }
+    Ok(())
+}
+
 fn files(folder: &Path) -> Vec<(String, PathBuf)> {
     let texts = EXTRAS
         .iter()
@@ -108,8 +115,8 @@ fn files(folder: &Path) -> Vec<(String, PathBuf)> {
     files
 }
 
-fn pack(name: &str, folder: &Path, into: File) -> Result<File, String> {
-    let mut into = Builder::new(into);
+fn pack(name: &str, folder: &Path) -> Result<Vec<u8>, String> {
+    let mut into = Builder::new(Vec::new());
     let toml = match atomic::read(&folder.join(THEME), TEXT) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             store::read(name)?.to_string().into_bytes()
@@ -120,6 +127,7 @@ fn pack(name: &str, folder: &Path, into: File) -> Result<File, String> {
         let path = format!("{name}/{file}");
         parts(&path)?;
         let mut header = header(fits(file, size)?);
+        within(into.get_ref().len() as u64 + size)?;
         into.append_data(&mut header, path, data).map_err(failed)
     };
     put(THEME, toml.len() as u64, &mut toml.as_slice())?;
@@ -132,13 +140,9 @@ fn pack(name: &str, folder: &Path, into: File) -> Result<File, String> {
         let size = opened.metadata().map_err(failed)?.len();
         put(&file, size, &mut opened.take(size))?;
     }
-    let mut file = into.into_inner().map_err(failed)?;
-    file.flush().map_err(failed)?;
-    file.sync_all().map_err(failed)?;
-    if file.metadata().map_err(failed)?.len() > LARGEST {
-        return Err(t("it's bigger than %d MB", &[&(LARGEST >> 20)]));
-    }
-    Ok(file)
+    let data = into.into_inner().map_err(failed)?;
+    within(data.len() as u64)?;
+    Ok(data)
 }
 
 pub fn export(word: &str, to: &Path, over: bool) -> Result<PathBuf, String> {
@@ -153,16 +157,9 @@ pub fn export(word: &str, to: &Path, over: bool) -> Result<PathBuf, String> {
     if to.symlink_metadata().is_ok() && !(over && to.is_file()) {
         return Err(t("%s is already there", &[&to.display()]));
     }
-    let file = to.file_name().unwrap_or_default().to_string_lossy();
-    let partial = to.with_file_name(format!(".{file}.{}.part", std::process::id()));
-    let written = File::create_new(&partial)
-        .map_err(failed)
-        .and_then(|file| pack(&name, &folder, file))
-        .and_then(|_| fs::rename(&partial, &to).map_err(failed));
-    if let Err(error) = written {
-        let _ = fs::remove_file(&partial);
-        return Err(t("%s can't be written: %s", &[&to.display(), &error]));
-    }
+    pack(&name, &folder)
+        .and_then(|data| atomic::write(&to, &data).map_err(failed))
+        .map_err(|error| t("%s can't be written: %s", &[&to.display(), &error]))?;
     Ok(to)
 }
 
@@ -365,9 +362,7 @@ fn open(from: &Path) -> Result<Archive<impl Read>, String> {
     if !info.is_file() {
         return Err(t("it isn't a file", &[]));
     }
-    if info.len() > LARGEST {
-        return Err(t("it's bigger than %d MB", &[&(LARGEST >> 20)]));
-    }
+    within(info.len())?;
     Ok(Archive::new(file.take(LARGEST)))
 }
 
