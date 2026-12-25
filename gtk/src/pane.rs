@@ -237,7 +237,7 @@ impl Pane {
         if self.seen.replace(name.clone()) != name {
             self.warned.set(false);
         }
-        let warned = trouble.is_some() || self.warned.get();
+        let warned = trouble.is_some() || (changing && self.warned.get());
         self.warned.set(warned);
         self.faults.set_visible(warned);
         let status = match trouble {
