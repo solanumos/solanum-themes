@@ -233,8 +233,14 @@ impl Pane {
         }
         let fine = || t("Every colour can be read", &[]);
         self.count.set_text(&trouble.clone().unwrap_or_else(fine));
-        let fixes = |line: &Line| line.fault.as_ref().is_some_and(|fault| fault.fix.is_some());
-        trouble.is_some() && desk.lines().iter().any(fixes)
+        let fixes = |line: &&Line| line.fault.as_ref().is_some_and(|fault| fault.fix.is_some());
+        let fixes = desk.lines().iter().filter(fixes).count();
+        let word = match fixes {
+            1 => "Fix it",
+            _ => "Fix them all",
+        };
+        self.fix.set_label(&t(word, &[]));
+        trouble.is_some() && fixes > 0
     }
 
     fn fold(&self) {
