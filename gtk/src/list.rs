@@ -105,14 +105,17 @@ impl Item {
     fn show(&self, desk: &Desk) {
         self.tile.show(desk.shown(&self.name));
         let word = |on: bool, word: &str| if on { t(word, &[]) } else { String::new() };
+        let wrong = desk.all().iter().any(|entry| self.is(entry) && entry.wrong.is_some());
+        let wrong = word(wrong, "Can't be read");
         let used = word(desk.current() == self.name, "In use");
         let changed = word(desk.changes(&self.name) > 0, "Not saved");
+        let first = [&wrong, &changed, &used].into_iter();
         say(
             &self.word,
-            if changed.is_empty() { &used } else { &changed },
+            first.into_iter().find(|word| !word.is_empty()).unwrap_or(&used),
         );
         let whose = t(if self.yours { "Yours" } else { "Solanum's" }, &[]);
-        let said: Vec<String> = [whose, used, changed]
+        let said: Vec<String> = [whose, wrong, used, changed]
             .into_iter()
             .filter(|word| !word.is_empty())
             .collect();
