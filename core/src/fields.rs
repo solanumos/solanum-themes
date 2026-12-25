@@ -24,7 +24,7 @@ pub struct Field {
 const COLOURS: &str = "Colours";
 const STYLE: &str = "Style";
 const TERMINAL: &str = "Terminal";
-const FACES: &str = "Faces";
+const FONTS: &str = "Fonts";
 const SETS: &str = "Icons and pointer";
 
 const fn field(
@@ -130,42 +130,42 @@ pub const FIELDS: [Field; 34] = [
         "White where a program asks for bold",
     ),
     field(
-        FACES,
+        FONTS,
         Kind::Face,
         "display",
-        "Display face",
+        "Title font",
         "The bar, titles and labels",
     ),
     field(
-        FACES,
+        FONTS,
         Kind::Size,
         "display-size",
-        "Display size",
+        "Label size",
         "In pixels. Departure Mono is sharp at 11, 22 and 33",
     ),
     field(
-        FACES,
+        FONTS,
         Kind::Size,
         "display-size-large",
         "Title size",
-        "In pixels, for titles in the display face",
+        "In pixels, for titles",
     ),
     field(
-        FACES,
+        FONTS,
         Kind::Face,
         "body",
-        "Body face",
+        "Text font",
         "What you read in Solanum's windows and notifications",
     ),
-    field(FACES, Kind::Size, "body-size", "Body size", "In pixels"),
+    field(FONTS, Kind::Size, "body-size", "Body size", "In pixels"),
     field(
-        FACES,
+        FONTS,
         Kind::Face,
         "code",
-        "Code face",
+        "Code font",
         "The terminal, where every letter is as wide as the next",
     ),
-    field(FACES, Kind::Size, "code-size", "Code size", "In pixels"),
+    field(FONTS, Kind::Size, "code-size", "Code size", "In pixels"),
     field(
         SETS,
         Kind::Icons,
