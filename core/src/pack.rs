@@ -318,7 +318,7 @@ impl Taking {
         let toml = toml.ok_or_else(|| t("it holds no %s", &[&THEME]))?;
         let theme = Theme::parse(&toml).map_err(|error| error.to_string())?;
         if theme.value("bg").is_none() || theme.value("fg").is_none() {
-            return Err(t("its %s names no bg or no fg", &[&THEME]));
+            return Err(t("its %s has no background or no text colour", &[&THEME]));
         }
         let theme = store::merged(&theme)?;
         for file in EXTRAS {
@@ -360,7 +360,7 @@ fn open(from: &Path) -> Result<Archive<impl Read>, String> {
 }
 
 fn strange(_: io::Error) -> String {
-    t("it isn't a theme that was exported", &[])
+    t("it isn't a SolanumOS theme", &[])
 }
 
 fn taken(from: &Path, word: Option<&str>) -> Result<Taken, String> {
@@ -374,7 +374,9 @@ fn taken(from: &Path, word: Option<&str>) -> Result<Taken, String> {
 }
 
 pub fn import(from: &Path, word: Option<&str>) -> Result<Taken, String> {
-    taken(from, word).map_err(|error| t("%s isn't taken in: %s", &[&from.display(), &error]))
+    let file = from.file_name().unwrap_or(from.as_os_str());
+    let file = file.to_string_lossy();
+    taken(from, word).map_err(|error| t("%s can't be imported: %s", &[&file, &error]))
 }
 
 pub fn named(from: &Path) -> Option<String> {
