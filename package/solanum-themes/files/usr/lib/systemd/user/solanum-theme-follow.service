@@ -2,6 +2,7 @@
 Description=The theme, finished and filled again for new templates
 PartOf=graphical-session.target
 After=graphical-session.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=notify
