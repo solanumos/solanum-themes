@@ -137,11 +137,10 @@ impl Scene {
     fn page(&mut self, at: Rect) {
         let at = self.window(at, "line", "bg");
         let last = at.high - 1;
-        let words = "What you read looks like this";
         if at.high > 5 {
             self.text(at.row(last - 2), "fg-2", "From a friend");
         }
-        self.text(at.row(last - 1), "fg", words);
+        self.text(at.row(last - 1), "fg", "What you read");
         self.text(at.row(last), "accent", "A link to follow");
     }
 
