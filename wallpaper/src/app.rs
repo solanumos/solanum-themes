@@ -221,18 +221,18 @@ impl Wallpaper {
         let views = self.views.borrow();
         let seldom = views.iter().all(|view| rest.told(&view.screen, rule));
         if self.seldom.replace(seldom) != seldom {
-            self.look_later();
+            self.look_in(LOOK);
         }
     }
 
-    fn look_later(self: &Rc<Self>) {
-        let wait = if self.seldom.get() { SELDOM } else { LOOK };
+    fn look_in(self: &Rc<Self>, wait: Duration) {
         let weak = Rc::downgrade(self);
         let next = glib::timeout_add_local_once(wait, move || {
             if let Some(wallpaper) = weak.upgrade() {
                 wallpaper.looking.take();
                 wallpaper.look(false);
-                wallpaper.look_later();
+                let seldom = wallpaper.seldom.get();
+                wallpaper.look_in(if seldom { SELDOM } else { LOOK });
             }
         });
         if let Some(before) = self.looking.replace(Some(next)) {
@@ -320,6 +320,7 @@ fn start(app: &gtk::Application, moving: Moving, settings: Settings) {
         let heard = rest::follow(&sway, move || {
             if let Some(wallpaper) = weak.upgrade() {
                 wallpaper.look(true);
+                wallpaper.look_in(LOOK);
             }
         });
         if let Err(error) = heard {
@@ -337,7 +338,7 @@ fn start(app: &gtk::Application, moving: Moving, settings: Settings) {
     }) {
         wallpaper.keep(proxy);
     }
-    wallpaper.look_later();
+    wallpaper.look_in(LOOK);
     let link = gio::File::for_path(paths::state().join("theme"));
     match link.monitor_file(
         gio::FileMonitorFlags::WATCH_MOVES,
