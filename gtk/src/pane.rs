@@ -42,6 +42,8 @@ pub struct Pane {
     title: gtk::Label,
     state: gtk::Label,
     preview: Preview,
+    broken: gtk::Box,
+    why: gtk::Label,
     faults: gtk::Box,
     told: gtk::Box,
     mark: Mark,
@@ -111,11 +113,7 @@ fn told(desk: &Desk, changing: bool) -> (String, String) {
     let Some(entry) = desk.on() else {
         return (t("Themes", &[]), String::new());
     };
-    let said = match &entry.wrong {
-        Some(why) => why.clone(),
-        None => state(desk, changing),
-    };
-    (entry.label.clone(), said)
+    (entry.label.clone(), state(desk, changing))
 }
 
 impl Pane {
@@ -133,6 +131,18 @@ impl Pane {
         about.append(&tile.area);
         about.append(&words);
         let preview = Preview::new(WIDE, WIDE * 3 / 4);
+        let failed = Mark::new(Status::Fail);
+        failed.widget().set_valign(gtk::Align::Start);
+        let unread = wrapped("body");
+        unread.set_text(&t("This theme's file can't be read", &[]));
+        let why = wrapped("help");
+        let reason = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        reason.set_hexpand(true);
+        reason.append(&unread);
+        reason.append(&why);
+        let broken = gtk::Box::new(gtk::Orientation::Horizontal, BESIDE);
+        broken.append(failed.widget());
+        broken.append(&reason);
         let mark = Mark::new(Status::Warn);
         mark.widget().set_valign(gtk::Align::Center);
         let count = caption("", "help");
@@ -171,6 +181,7 @@ impl Pane {
         parts.add_css_class("pane");
         parts.append(&about);
         parts.append(&preview.area);
+        parts.append(&broken);
         parts.append(&faults);
         parts.append(&buttons);
         parts.append(&remove);
@@ -183,6 +194,8 @@ impl Pane {
             title,
             state,
             preview,
+            broken,
+            why,
             faults,
             told,
             mark,
@@ -264,6 +277,10 @@ impl Pane {
         self.tile.show(desk.theme());
         self.preview.show(desk.theme());
         self.preview.area.set_visible(desk.theme().is_some());
+        let wrong = desk.on().and_then(|entry| entry.wrong.as_deref());
+        let wrong = wrong.filter(|_| !desk.making());
+        self.why.set_text(wrong.unwrap_or_default());
+        self.broken.set_visible(wrong.is_some());
         let (making, changed) = (desk.making(), desk.changed());
         let yours = !making && desk.on().is_some_and(|entry| entry.yours);
         let used = desk.on().is_some_and(|entry| desk.current() == entry.name);
