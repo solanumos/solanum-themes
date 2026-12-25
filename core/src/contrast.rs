@@ -85,14 +85,24 @@ fn faint(theme: &Theme, key: &'static str) -> Option<Fault> {
     let on = t(on, &[]).to_lowercase();
     let needs = format!("{}:1", reading.needs);
     let fix = readable(theme, key);
-    let text = match (key, fix) {
-        ("accent", Some(_)) => "%s on the %s; text on the row you're on needs %s",
-        (_, Some(_)) => "%s on the %s; text needs %s",
-        (_, None) => "%s on the %s; text needs %s, and no colour reaches that here",
+    let shown = reading.shown();
+    let text = match key {
+        "accent" => t(
+            "Text on the row you're on is hard to read: %s, and it needs %s",
+            &[&shown, &needs],
+        ),
+        _ => t(
+            "Hard to read on the %s: %s, and text needs %s",
+            &[&on, &shown, &needs],
+        ),
+    };
+    let text = match fix {
+        Some(_) => text,
+        None => format!("{text}. {}", t("No colour reaches that here", &[])),
     };
     Some(Fault {
         key,
-        text: t(text, &[&reading.shown(), &on, &needs]),
+        text,
         fix: fix.map(|colour| colour.to_string()),
     })
 }
