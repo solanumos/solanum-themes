@@ -300,7 +300,7 @@ impl Pen<'_> {
         self.fill([x + UNIT, y + UNIT, wide, high], "fg");
         self.fill([x, y, wide + 1.0, high + 1.0], "bg");
         self.fill([x, y, wide, high], "fg");
-        let word = t("Apply", &[]).to_uppercase();
+        let word = t("Open", &[]).to_uppercase();
         let here = [x, y, wide, high];
         self.words(here, Face::Small, "bg", &word, Place::Middle);
     }

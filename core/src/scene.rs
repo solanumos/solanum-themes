@@ -129,7 +129,7 @@ impl Scene {
         if at.high > 9 {
             let button = rect(at.x, at.y + 9, at.wide.min(9), 1);
             self.0.push(Shape::Fill(button, "fg"));
-            let word = t("Apply", &[]).to_uppercase();
+            let word = t("Open", &[]).to_uppercase();
             self.words(button, Place::Middle, "bg", &word);
         }
     }
