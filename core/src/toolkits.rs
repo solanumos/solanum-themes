@@ -9,11 +9,12 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::{apps, ini, installed, kde, switch};
+use crate::{apps, ini, installed, kde, reload, switch};
 
 pub const INTERFACE: &str = "org.gnome.desktop.interface";
 pub const MADE: &str = "as-made";
 const MOST: u64 = 1 << 20;
+const PATIENCE: u64 = 3;
 
 fn xdg(name: &str, fallback: &str) -> PathBuf {
     env::var_os(name)
@@ -134,11 +135,11 @@ pub fn relinked(file: &str, link: &Path) -> Option<String> {
 }
 
 pub fn gsettings(args: &[&str]) -> Option<String> {
-    match Limit::secs(3).capture("gsettings", args) {
+    match Limit::secs(PATIENCE).capture("gsettings", args) {
         Ok(output) if output.ok() => None,
         Ok(output) => Some(t(
             "gsettings %s didn't change: %s",
-            &[&args.join(" "), &output.errors().trim()],
+            &[&args.join(" "), &reload::reason(&output, PATIENCE)],
         )),
         Err(error) => Some(t("gsettings can't run: %s", &[&error])),
     }
@@ -149,7 +150,7 @@ fn icons(theme: &Theme) -> Option<&str> {
 }
 
 fn interface() -> HashMap<String, String> {
-    let listed = Limit::secs(3).capture("gsettings", &["list-recursively", INTERFACE]);
+    let listed = Limit::secs(PATIENCE).capture("gsettings", &["list-recursively", INTERFACE]);
     let listed = listed.ok().filter(|output| output.ok());
     let text = listed.map(|output| output.text()).unwrap_or_default();
     let pair = |line: &str| {
