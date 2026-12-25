@@ -26,10 +26,11 @@ pub struct Rest {
 
 impl Rest {
     pub fn resting(&self, screen: &str, rule: Battery) -> bool {
-        self.covered.contains(screen)
-            || self.off.contains(screen)
-            || self.locked
-            || (self.battery && rule == Battery::Rest)
+        self.told(screen, rule) || self.off.contains(screen) || self.locked
+    }
+
+    pub fn told(&self, screen: &str, rule: Battery) -> bool {
+        self.covered.contains(screen) || (self.battery && rule == Battery::Rest)
     }
 
     pub fn slow(&self, rule: Battery) -> bool {

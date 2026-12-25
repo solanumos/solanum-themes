@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -23,6 +23,7 @@ use crate::video::Player;
 
 const ID: &str = "org.solanumos.Wallpaper";
 const LOOK: Duration = Duration::from_secs(2);
+const SELDOM: Duration = Duration::from_secs(30);
 const SETTLE: Duration = Duration::from_secs(1);
 const SWAP: Duration = Duration::from_secs(1);
 
@@ -66,6 +67,8 @@ struct Wallpaper {
     sway: RefCell<Option<Sway>>,
     backgrounds: RefCell<BTreeSet<u32>>,
     raising: RefCell<Option<glib::SourceId>>,
+    looking: RefCell<Option<glib::SourceId>>,
+    seldom: Cell<bool>,
     kept: RefCell<Vec<glib::Object>>,
 }
 
@@ -215,6 +218,26 @@ impl Wallpaper {
         if let Some(player) = &self.player {
             player.play(awake, rest.slow(rule));
         }
+        let views = self.views.borrow();
+        let seldom = views.iter().all(|view| rest.told(&view.screen, rule));
+        if self.seldom.replace(seldom) != seldom {
+            self.look_later();
+        }
+    }
+
+    fn look_later(self: &Rc<Self>) {
+        let wait = if self.seldom.get() { SELDOM } else { LOOK };
+        let weak = Rc::downgrade(self);
+        let next = glib::timeout_add_local_once(wait, move || {
+            if let Some(wallpaper) = weak.upgrade() {
+                wallpaper.looking.take();
+                wallpaper.look(false);
+                wallpaper.look_later();
+            }
+        });
+        if let Some(before) = self.looking.replace(Some(next)) {
+            before.remove();
+        }
     }
 
     fn recolour(&self) {
@@ -286,6 +309,8 @@ fn start(app: &gtk::Application, moving: Moving, settings: Settings) {
         sway: RefCell::default(),
         backgrounds: RefCell::default(),
         raising: RefCell::default(),
+        looking: RefCell::default(),
+        seldom: Cell::new(false),
         kept: RefCell::default(),
     });
     wallpaper.look(true);
@@ -312,14 +337,7 @@ fn start(app: &gtk::Application, moving: Moving, settings: Settings) {
     }) {
         wallpaper.keep(proxy);
     }
-    let weak = Rc::downgrade(&wallpaper);
-    glib::timeout_add_local(LOOK, move || match weak.upgrade() {
-        Some(wallpaper) => {
-            wallpaper.look(false);
-            glib::ControlFlow::Continue
-        }
-        None => glib::ControlFlow::Break,
-    });
+    wallpaper.look_later();
     let link = gio::File::for_path(paths::state().join("theme"));
     match link.monitor_file(
         gio::FileMonitorFlags::WATCH_MOVES,
