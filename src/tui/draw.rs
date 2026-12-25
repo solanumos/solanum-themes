@@ -313,7 +313,10 @@ impl Face {
         };
         let whose = match entry.yours {
             true => t("Yours, in %s", &[&entry.place()]),
-            false => t("It came with Solanum, and changes go in your own copy", &[]),
+            false => t(
+                "It came with SolanumOS, and changes go in your own copy",
+                &[],
+            ),
         };
         (entry.label.clone(), whose)
     }
