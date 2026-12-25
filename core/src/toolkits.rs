@@ -63,6 +63,29 @@ fn typed() -> [(&'static str, PathBuf); 8] {
     ]
 }
 
+fn own_now(link: &Path, data: &[u8]) -> String {
+    match atomic::install(link, data, 0o644) {
+        Ok(()) => t(
+            "%s has your changes, so it no longer follows the theme; delete it to follow again",
+            &[&link.display()],
+        ),
+        Err(error) => t("%s can't be written: %s", &[&link.display(), &error]),
+    }
+}
+
+fn set_aside(link: &Path, data: &[u8]) -> String {
+    let mut name = link.as_os_str().to_owned();
+    name.push(".before-update");
+    let copy = PathBuf::from(name);
+    match atomic::install(&copy, data, 0o644) {
+        Ok(()) => t(
+            "%s was changed before the update; what it held is kept in %s",
+            &[&link.display(), &copy.display()],
+        ),
+        Err(error) => t("%s can't be written: %s", &[&copy.display(), &error]),
+    }
+}
+
 pub fn keep_typed() -> Vec<String> {
     let mut problems = Vec::new();
     for (file, link) in typed() {
@@ -70,20 +93,18 @@ pub fn keep_typed() -> Vec<String> {
         if !fs::read_link(&link).is_ok_and(|now| now == target) {
             continue;
         }
-        let made = switch::link().join(MADE).join(file);
-        let (Ok(now), Ok(before)) = (atomic::read(&target, MOST), atomic::read(&made, MOST)) else {
+        let Ok(now) = atomic::read(&target, MOST) else {
             continue;
         };
-        if now == before {
-            continue;
+        match atomic::read(&switch::link().join(MADE).join(file), MOST) {
+            Ok(before) if now != before => problems.push(own_now(&link, &now)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                if switch::as_filled(file).is_some_and(|before| now != before) {
+                    problems.push(set_aside(&link, &now));
+                }
+            }
+            _ => {}
         }
-        problems.push(match atomic::install(&link, &now, 0o644) {
-            Ok(()) => t(
-                "%s has your changes, so it no longer follows the theme; delete it to follow again",
-                &[&link.display()],
-            ),
-            Err(error) => t("%s can't be written: %s", &[&link.display(), &error]),
-        });
     }
     problems
 }

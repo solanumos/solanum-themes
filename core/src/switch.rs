@@ -187,6 +187,15 @@ fn own(folder: Option<&Path>, relative: &Path) -> Option<PathBuf> {
     (brought && plain).then_some(file)
 }
 
+pub(crate) fn as_filled(file: &str) -> Option<Vec<u8>> {
+    let relative = Path::new("themes").join(file);
+    let folder = store::folder(&current());
+    let source = own(folder.as_deref(), &relative)
+        .unwrap_or_else(|| Path::new(paths::SHARE).join("templates").join(&relative));
+    let text = atomic::read_text(&source, MOST).ok()?;
+    worn()?.fill(&text).ok().map(String::into_bytes)
+}
+
 const START: u64 = 0xcbf2_9ce4_8422_2325;
 
 fn hashed(mut hash: u64, relative: &Path, data: &[u8]) -> u64 {
