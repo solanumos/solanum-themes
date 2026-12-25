@@ -141,6 +141,7 @@ impl Pane {
         reason.append(&unread);
         reason.append(&why);
         let broken = gtk::Box::new(gtk::Orientation::Horizontal, BESIDE);
+        broken.add_css_class("faults");
         broken.append(failed.widget());
         broken.append(&reason);
         let mark = Mark::new(Status::Warn);

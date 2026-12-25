@@ -109,10 +109,10 @@ impl Item {
         let wrong = word(wrong, "Can't be read");
         let used = word(desk.current() == self.name, "In use");
         let changed = word(desk.changes(&self.name) > 0, "Not saved");
-        let first = [&wrong, &changed, &used].into_iter();
+        let mut first = [&wrong, &changed].into_iter();
         say(
             &self.word,
-            first.into_iter().find(|word| !word.is_empty()).unwrap_or(&used),
+            first.find(|word| !word.is_empty()).unwrap_or(&used),
         );
         let whose = t(if self.yours { "Yours" } else { "Solanum's" }, &[]);
         let said: Vec<String> = [whose, wrong, used, changed]
