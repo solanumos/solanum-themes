@@ -211,10 +211,30 @@ fn noted(name: &str) -> Result<(), String> {
         .map_err(|error| t("%s can't be written: %s", &[&file.display(), &error]))
 }
 
+fn shipped(file: &str, data: &[u8]) -> bool {
+    fs::read_dir(paths::package("themes")).is_ok_and(|entries| {
+        let mut entries = entries.flatten();
+        entries.any(|entry| fs::read(entry.path().join(file)).is_ok_and(|theirs| theirs == data))
+    })
+}
+
+fn unborrow(name: &str) -> Result<(), String> {
+    for file in pack::EXTRAS {
+        let extra = paths::yours("themes").join(name).join(file);
+        if fs::read(&extra).is_ok_and(|data| shipped(file, &data)) {
+            fs::remove_file(&extra)
+                .map_err(|error| t("%s can't be written: %s", &[&extra.display(), &error]))?;
+        }
+    }
+    Ok(())
+}
+
 pub fn keep(name: &str, theme: &Theme) -> Result<(), String> {
     mine(name)?;
     noted(name)?;
-    save(name, &theme.to_string()).map(drop)
+    let moved = store::read(name).is_ok_and(|old| old.colour("bg") != theme.colour("bg"));
+    save(name, &theme.to_string())?;
+    if moved { unborrow(name) } else { Ok(()) }
 }
 
 pub fn change(word: &str, words: &[&str]) -> Result<String, String> {
