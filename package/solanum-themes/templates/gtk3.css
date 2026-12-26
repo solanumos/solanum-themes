@@ -24,6 +24,19 @@ window.background, .background {
   color: {{ fg }};
 }
 
+window.csd:not(.popup) decoration, dialog.csd decoration, messagedialog.csd decoration {
+  border-radius: 0;
+  box-shadow: 0 0 0 2px {{ fg }};
+}
+
+window.csd:not(.popup) decoration:backdrop, dialog.csd decoration:backdrop, messagedialog.csd decoration:backdrop {
+  box-shadow: 0 0 0 2px {{ line }};
+}
+
+headerbar, .titlebar, button, entry, menu, .menu, .context-menu, popover.background, tooltip.background {
+  border-radius: 0;
+}
+
 .view, iconview, textview text, treeview.view {
   background-color: {{ bg }};
   color: {{ fg }};
