@@ -220,15 +220,6 @@ list.values > row box.says > box.mark {
   margin-top: 2px;
 }
 
-list.values > row dropdown arrow {
-  opacity: 0;
-}
-
-list.values > row:hover dropdown arrow,
-list.values > row:focus-within dropdown arrow {
-  opacity: 1;
-}
-
 list.values > row:hover entry,
 list.values > row:hover dropdown > button,
 list.values > row:focus-within entry,

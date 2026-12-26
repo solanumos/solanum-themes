@@ -1,5 +1,5 @@
 use std::fs::{self, DirBuilder, File, Permissions};
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -19,7 +19,7 @@ const MANY: usize = 100;
 const LONGEST: usize = 128;
 const SHOWN: usize = 80;
 const THEME: &str = "theme.toml";
-const EXTRAS: [&str; 2] = ["btop.theme", "chromium.theme"];
+pub(crate) const EXTRAS: [&str; 2] = ["btop.theme", "chromium.theme"];
 const PREVIEW: &str = "preview.jpg";
 const PICTURES: &str = "backgrounds";
 const TAKING: &str = ".taking-";
@@ -30,7 +30,34 @@ pub struct Taken {
     pub left: Vec<String>,
 }
 
-struct Folder(PathBuf);
+pub(crate) struct Folder(PathBuf);
+
+impl Folder {
+    pub(crate) fn begin() -> io::Result<Folder> {
+        let root = paths::yours("themes");
+        fs::create_dir_all(&root)?;
+        for entry in fs::read_dir(&root)?.flatten() {
+            let file = entry.file_name();
+            let pid = file.to_str().and_then(|file| file.strip_prefix(TAKING));
+            let pid = pid.and_then(|pid| pid.parse().ok());
+            if pid.is_some_and(|pid| !switch::alive(pid)) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+        let folder = root.join(format!("{TAKING}{}", std::process::id()));
+        DirBuilder::new().mode(0o700).create(&folder)?;
+        Ok(Folder(folder))
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub(crate) fn settle(self, name: &str) -> io::Result<()> {
+        fs::set_permissions(&self.0, Permissions::from_mode(0o755))?;
+        fs::rename(&self.0, paths::yours("themes").join(name))
+    }
+}
 
 impl Drop for Folder {
     fn drop(&mut self) {
@@ -65,6 +92,13 @@ fn fits(file: &str, size: u64) -> Result<u64, String> {
     Ok(size)
 }
 
+fn within(size: u64) -> Result<(), String> {
+    if size > LARGEST {
+        return Err(t("it's bigger than %d MB", &[&(LARGEST >> 20)]));
+    }
+    Ok(())
+}
+
 fn files(folder: &Path) -> Vec<(String, PathBuf)> {
     let texts = EXTRAS
         .iter()
@@ -81,8 +115,8 @@ fn files(folder: &Path) -> Vec<(String, PathBuf)> {
     files
 }
 
-fn pack(name: &str, folder: &Path, into: File) -> Result<File, String> {
-    let mut into = Builder::new(into);
+fn pack(name: &str, folder: &Path) -> Result<Vec<u8>, String> {
+    let mut into = Builder::new(Vec::new());
     let toml = match atomic::read(&folder.join(THEME), TEXT) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             store::read(name)?.to_string().into_bytes()
@@ -93,6 +127,7 @@ fn pack(name: &str, folder: &Path, into: File) -> Result<File, String> {
         let path = format!("{name}/{file}");
         parts(&path)?;
         let mut header = header(fits(file, size)?);
+        within(into.get_ref().len() as u64 + size)?;
         into.append_data(&mut header, path, data).map_err(failed)
     };
     put(THEME, toml.len() as u64, &mut toml.as_slice())?;
@@ -105,13 +140,9 @@ fn pack(name: &str, folder: &Path, into: File) -> Result<File, String> {
         let size = opened.metadata().map_err(failed)?.len();
         put(&file, size, &mut opened.take(size))?;
     }
-    let mut file = into.into_inner().map_err(failed)?;
-    file.flush().map_err(failed)?;
-    file.sync_all().map_err(failed)?;
-    if file.metadata().map_err(failed)?.len() > LARGEST {
-        return Err(t("it's bigger than %d MB", &[&(LARGEST >> 20)]));
-    }
-    Ok(file)
+    let data = into.into_inner().map_err(failed)?;
+    within(data.len() as u64)?;
+    Ok(data)
 }
 
 pub fn export(word: &str, to: &Path, over: bool) -> Result<PathBuf, String> {
@@ -126,16 +157,9 @@ pub fn export(word: &str, to: &Path, over: bool) -> Result<PathBuf, String> {
     if to.symlink_metadata().is_ok() && !(over && to.is_file()) {
         return Err(t("%s is already there", &[&to.display()]));
     }
-    let file = to.file_name().unwrap_or_default().to_string_lossy();
-    let partial = to.with_file_name(format!(".{file}.{}.part", std::process::id()));
-    let written = File::create_new(&partial)
-        .map_err(failed)
-        .and_then(|file| pack(&name, &folder, file))
-        .and_then(|_| fs::rename(&partial, &to).map_err(failed));
-    if let Err(error) = written {
-        let _ = fs::remove_file(&partial);
-        return Err(t("%s can't be written: %s", &[&to.display(), &error]));
-    }
+    pack(&name, &folder)
+        .and_then(|data| atomic::write(&to, &data).map_err(failed))
+        .map_err(|error| t("%s can't be written: %s", &[&to.display(), &error]))?;
     Ok(to)
 }
 
@@ -233,20 +257,8 @@ struct Taking {
 
 impl Taking {
     fn begin() -> io::Result<Taking> {
-        let root = paths::yours("themes");
-        fs::create_dir_all(&root)?;
-        for entry in fs::read_dir(&root)?.flatten() {
-            let file = entry.file_name();
-            let pid = file.to_str().and_then(|file| file.strip_prefix(TAKING));
-            let pid = pid.and_then(|pid| pid.parse().ok());
-            if pid.is_some_and(|pid| !switch::alive(pid)) {
-                let _ = fs::remove_dir_all(entry.path());
-            }
-        }
-        let folder = root.join(format!("{TAKING}{}", std::process::id()));
-        DirBuilder::new().mode(0o700).create(&folder)?;
         Ok(Taking {
-            folder: Folder(folder),
+            folder: Folder::begin()?,
             from: String::new(),
             left: Vec::new(),
         })
@@ -318,7 +330,7 @@ impl Taking {
         let toml = toml.ok_or_else(|| t("it holds no %s", &[&THEME]))?;
         let theme = Theme::parse(&toml).map_err(|error| error.to_string())?;
         if theme.value("bg").is_none() || theme.value("fg").is_none() {
-            return Err(t("its %s names no bg or no fg", &[&THEME]));
+            return Err(t("its %s has no background or no text colour", &[&THEME]));
         }
         let theme = store::merged(&theme)?;
         for file in EXTRAS {
@@ -332,10 +344,7 @@ impl Taking {
 
     fn finish(self, word: Option<&str>) -> Result<Taken, String> {
         let name = own::fresh(word.unwrap_or(&self.from))?;
-        let into = paths::yours("themes").join(&name);
-        fs::set_permissions(&self.folder.0, Permissions::from_mode(0o755))
-            .and_then(|()| fs::rename(&self.folder.0, into))
-            .map_err(failed)?;
+        self.folder.settle(&name).map_err(failed)?;
         Ok(Taken {
             name,
             left: self.left,
@@ -353,14 +362,12 @@ fn open(from: &Path) -> Result<Archive<impl Read>, String> {
     if !info.is_file() {
         return Err(t("it isn't a file", &[]));
     }
-    if info.len() > LARGEST {
-        return Err(t("it's bigger than %d MB", &[&(LARGEST >> 20)]));
-    }
+    within(info.len())?;
     Ok(Archive::new(file.take(LARGEST)))
 }
 
 fn strange(_: io::Error) -> String {
-    t("it isn't a theme that was exported", &[])
+    t("it isn't a SolanumOS theme", &[])
 }
 
 fn taken(from: &Path, word: Option<&str>) -> Result<Taken, String> {
@@ -374,14 +381,19 @@ fn taken(from: &Path, word: Option<&str>) -> Result<Taken, String> {
 }
 
 pub fn import(from: &Path, word: Option<&str>) -> Result<Taken, String> {
-    taken(from, word).map_err(|error| t("%s isn't taken in: %s", &[&from.display(), &error]))
+    let file = from.file_name().unwrap_or(from.as_os_str());
+    let file = file.to_string_lossy();
+    taken(from, word).map_err(|error| t("%s can't be imported: %s", &[&file, &error]))
 }
 
 pub fn named(from: &Path) -> Option<String> {
     let mut name = None;
     let mut archive = open(from).ok()?;
-    let first = walk(&mut archive, |_, path| {
-        name = Some(store::slug(parts(path)?[0]));
+    let first = walk(&mut archive, |entry, path| {
+        let parts = parts(path)?;
+        if parts.len() > 1 || entry.header().entry_type().is_dir() {
+            name = Some(store::slug(parts[0]));
+        }
         Ok(false)
     });
     first.ok().and(name)

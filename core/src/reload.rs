@@ -30,9 +30,9 @@ fn files() -> Vec<PathBuf> {
     found
 }
 
-fn reason(output: &Output) -> String {
+pub(crate) fn reason(output: &Output, seconds: u64) -> String {
     if output.timed_out {
-        return t("it took longer than %d seconds", &[&SECONDS]);
+        return t("it took longer than %d seconds", &[&seconds]);
     }
     let errors = output.errors();
     let said = errors.lines().rev().find(|line| !line.trim().is_empty());
@@ -52,7 +52,7 @@ fn one(path: &Path) -> Option<String> {
         Ok(output) if output.ok() => None,
         Ok(output) => Some(t(
             "reload.d/%s didn't reload: %s",
-            &[&name, &reason(&output)],
+            &[&name, &reason(&output, SECONDS)],
         )),
         Err(error) => Some(t("reload.d/%s can't run: %s", &[&name, &error])),
     }

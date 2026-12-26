@@ -57,7 +57,7 @@ fn turned() -> Style {
     Style::new().add_modifier(Modifier::REVERSED)
 }
 
-fn cut(text: &str, room: usize) -> String {
+pub(super) fn cut(text: &str, room: usize) -> String {
     if text.chars().count() <= room {
         return text.to_string();
     }
@@ -313,7 +313,10 @@ impl Face {
         };
         let whose = match entry.yours {
             true => t("Yours, in %s", &[&entry.place()]),
-            false => t("It came with Solanum, and changes go in your own copy", &[]),
+            false => t(
+                "It came with SolanumOS, and changes go in your own copy",
+                &[],
+            ),
         };
         (entry.label.clone(), whose)
     }

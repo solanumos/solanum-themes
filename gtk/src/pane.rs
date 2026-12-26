@@ -7,7 +7,8 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::{Mark, Slide};
 use solanum_common::status::Status;
 use solanum_common::words::t;
-use themes_core::desk::{Desk, Line};
+use themes_core::contrast::Fault;
+use themes_core::desk::Desk;
 
 use crate::even::Even;
 use crate::grid;
@@ -29,7 +30,7 @@ pub enum Press {
     Export,
     Apply,
     Remove,
-    FixAll,
+    Faults,
 }
 
 type Heard = Rc<dyn Fn(Press)>;
@@ -41,6 +42,8 @@ pub struct Pane {
     title: gtk::Label,
     state: gtk::Label,
     preview: Preview,
+    broken: gtk::Box,
+    why: gtk::Label,
     faults: gtk::Box,
     told: gtk::Box,
     mark: Mark,
@@ -110,11 +113,7 @@ fn told(desk: &Desk, changing: bool) -> (String, String) {
     let Some(entry) = desk.on() else {
         return (t("Themes", &[]), String::new());
     };
-    let said = match &entry.wrong {
-        Some(why) => why.clone(),
-        None => state(desk, changing),
-    };
-    (entry.label.clone(), said)
+    (entry.label.clone(), state(desk, changing))
 }
 
 impl Pane {
@@ -132,12 +131,25 @@ impl Pane {
         about.append(&tile.area);
         about.append(&words);
         let preview = Preview::new(WIDE, WIDE * 3 / 4);
+        let failed = Mark::new(Status::Fail);
+        failed.widget().set_valign(gtk::Align::Start);
+        let unread = wrapped("body");
+        unread.set_text(&t("This theme's file can't be read", &[]));
+        let why = wrapped("help");
+        let reason = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        reason.set_hexpand(true);
+        reason.append(&unread);
+        reason.append(&why);
+        let broken = gtk::Box::new(gtk::Orientation::Horizontal, BESIDE);
+        broken.add_css_class("faults");
+        broken.append(failed.widget());
+        broken.append(&reason);
         let mark = Mark::new(Status::Warn);
         mark.widget().set_valign(gtk::Align::Center);
         let count = caption("", "help");
         count.set_wrap(true);
         count.set_hexpand(true);
-        let fix = button("Fix them all", Press::FixAll, &heard);
+        let fix = button("Fix them all", Press::Faults, &heard);
         fix.add_css_class("flat");
         fix.set_halign(gtk::Align::Start);
         fix.set_valign(gtk::Align::Center);
@@ -148,7 +160,7 @@ impl Pane {
         faults.add_css_class("faults");
         faults.append(&told);
         faults.append(&fix);
-        let change = button("Change", Press::Change, &heard);
+        let change = button("Edit", Press::Change, &heard);
         let undo = button("Undo", Press::Undo, &heard);
         let save = button("Save", Press::Save, &heard);
         let copy = button("Copy", Press::Copy, &heard);
@@ -170,6 +182,7 @@ impl Pane {
         parts.add_css_class("pane");
         parts.append(&about);
         parts.append(&preview.area);
+        parts.append(&broken);
         parts.append(&faults);
         parts.append(&buttons);
         parts.append(&remove);
@@ -182,6 +195,8 @@ impl Pane {
             title,
             state,
             preview,
+            broken,
+            why,
             faults,
             told,
             mark,
@@ -215,13 +230,14 @@ impl Pane {
     }
 
     fn trouble(&self, desk: &Desk, changing: bool) -> bool {
-        let trouble = desk.trouble().filter(|_| changing);
+        let told = changing || desk.on().is_some_and(|entry| entry.yours);
+        let trouble = desk.trouble().filter(|_| told);
         let name = desk.on().map(|entry| entry.name.as_str());
         let name = name.filter(|_| changing).unwrap_or_default().to_string();
         if self.seen.replace(name.clone()) != name {
             self.warned.set(false);
         }
-        let warned = trouble.is_some() || self.warned.get();
+        let warned = trouble.is_some() || (changing && self.warned.get());
         self.warned.set(warned);
         self.faults.set_visible(warned);
         let status = match trouble {
@@ -233,8 +249,17 @@ impl Pane {
         }
         let fine = || t("Every colour can be read", &[]);
         self.count.set_text(&trouble.clone().unwrap_or_else(fine));
-        let fixes = |line: &Line| line.fault.as_ref().is_some_and(|fault| fault.fix.is_some());
-        trouble.is_some() && desk.lines().iter().any(fixes)
+        let fixed = |fault: &Fault| !changing || fault.fix.is_some();
+        let faults = desk.lines().into_iter().filter_map(|line| line.fault);
+        let many = faults.filter(fixed).count();
+        let word = match (changing, many) {
+            (true, 1) => "Fix it",
+            (true, _) => "Fix them all",
+            (false, 1) => "Show it",
+            (false, _) => "Show them",
+        };
+        self.fix.set_label(&t(word, &[]));
+        trouble.is_some() && many > 0
     }
 
     fn fold(&self) {
@@ -253,6 +278,10 @@ impl Pane {
         self.tile.show(desk.theme());
         self.preview.show(desk.theme());
         self.preview.area.set_visible(desk.theme().is_some());
+        let wrong = desk.on().and_then(|entry| entry.wrong.as_deref());
+        let wrong = wrong.filter(|_| !desk.making());
+        self.why.set_text(wrong.unwrap_or_default());
+        self.broken.set_visible(wrong.is_some());
         let (making, changed) = (desk.making(), desk.changed());
         let yours = !making && desk.on().is_some_and(|entry| entry.yours);
         let used = desk.on().is_some_and(|entry| desk.current() == entry.name);

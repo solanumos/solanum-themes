@@ -9,9 +9,12 @@ use solanum_common::theme::Theme;
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
-use crate::{apps, ini, installed, kde, switch};
+use crate::{apps, ini, installed, kde, reload, switch};
 
 pub const INTERFACE: &str = "org.gnome.desktop.interface";
+pub const MADE: &str = "as-made";
+const MOST: u64 = 1 << 20;
+const PATIENCE: u64 = 3;
 
 fn xdg(name: &str, fallback: &str) -> PathBuf {
     env::var_os(name)
@@ -29,7 +32,7 @@ pub fn data() -> PathBuf {
 }
 
 pub fn yours(path: &Path) -> Result<String, String> {
-    match atomic::read(path, 1 << 20) {
+    match atomic::read(path, MOST) {
         Ok(data) => String::from_utf8(data)
             .map_err(|_| t("%s isn't UTF-8, so it's left as it is", &[&path.display()])),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
@@ -46,6 +49,65 @@ pub fn filled(file: &str) -> PathBuf {
 
 pub fn ours(link: &Path) -> bool {
     fs::read_link(link).is_ok_and(|target| target.starts_with(switch::link()))
+}
+
+fn typed() -> [(&'static str, PathBuf); 8] {
+    [
+        ("alacritty.toml", config().join("alacritty/alacritty.toml")),
+        ("btop.theme", config().join("btop/themes/solanum.theme")),
+        ("fastfetch.jsonc", config().join("fastfetch/config.jsonc")),
+        ("foot.ini", config().join("foot/foot.ini")),
+        ("gtk3.css", config().join("gtk-3.0/gtk.css")),
+        ("gtk4.css", config().join("gtk-4.0/gtk.css")),
+        ("neovim.lua", config().join("nvim/lua/plugins/solanum.lua")),
+        ("nvim.lua", data().join("nvim/site/colors/solanum.lua")),
+    ]
+}
+
+fn own_now(link: &Path, data: &[u8]) -> String {
+    match atomic::install(link, data, 0o644) {
+        Ok(()) => t(
+            "%s has your changes, so it no longer follows the theme; delete it to follow again",
+            &[&link.display()],
+        ),
+        Err(error) => t("%s can't be written: %s", &[&link.display(), &error]),
+    }
+}
+
+fn set_aside(link: &Path, data: &[u8]) -> String {
+    let mut name = link.as_os_str().to_owned();
+    name.push(".before-update");
+    let copy = PathBuf::from(name);
+    match atomic::install(&copy, data, 0o644) {
+        Ok(()) => t(
+            "%s was changed before the update; what it held is kept in %s",
+            &[&link.display(), &copy.display()],
+        ),
+        Err(error) => t("%s can't be written: %s", &[&copy.display(), &error]),
+    }
+}
+
+pub fn keep_typed() -> Vec<String> {
+    let mut problems = Vec::new();
+    for (file, link) in typed() {
+        let target = filled(file);
+        if !fs::read_link(&link).is_ok_and(|now| now == target) {
+            continue;
+        }
+        let Ok(now) = atomic::read(&target, MOST) else {
+            continue;
+        };
+        match atomic::read(&switch::link().join(MADE).join(file), MOST) {
+            Ok(before) if now != before => problems.push(own_now(&link, &now)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                if switch::as_filled(file).is_some_and(|before| now != before) {
+                    problems.push(set_aside(&link, &now));
+                }
+            }
+            _ => {}
+        }
+    }
+    problems
 }
 
 fn link_as(file: &str, link: &Path, poke: bool) -> Option<String> {
@@ -73,11 +135,11 @@ pub fn relinked(file: &str, link: &Path) -> Option<String> {
 }
 
 pub fn gsettings(args: &[&str]) -> Option<String> {
-    match Limit::secs(3).capture("gsettings", args) {
+    match Limit::secs(PATIENCE).capture("gsettings", args) {
         Ok(output) if output.ok() => None,
         Ok(output) => Some(t(
             "gsettings %s didn't change: %s",
-            &[&args.join(" "), &output.errors().trim()],
+            &[&args.join(" "), &reload::reason(&output, PATIENCE)],
         )),
         Err(error) => Some(t("gsettings can't run: %s", &[&error])),
     }
@@ -88,7 +150,7 @@ fn icons(theme: &Theme) -> Option<&str> {
 }
 
 fn interface() -> HashMap<String, String> {
-    let listed = Limit::secs(3).capture("gsettings", &["list-recursively", INTERFACE]);
+    let listed = Limit::secs(PATIENCE).capture("gsettings", &["list-recursively", INTERFACE]);
     let listed = listed.ok().filter(|output| output.ok());
     let text = listed.map(|output| output.text()).unwrap_or_default();
     let pair = |line: &str| {

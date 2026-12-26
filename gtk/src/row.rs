@@ -428,7 +428,9 @@ impl Row {
         let narrow = self.narrow.get();
         say(&self.changed, if narrow { "" } else { &changed });
         let fault = line.fault.as_ref();
-        let reading = line.reading.map(|reading| reading.shown());
+        let reading = line
+            .reading
+            .map(|reading| t("contrast %s", &[&reading.shown()]));
         let reading = reading.filter(|_| !narrow);
         say(&self.reading, &reading.unwrap_or_default());
         for (mark, below) in self.marks.iter().zip([false, true]) {
@@ -456,7 +458,8 @@ impl Row {
 
     fn describe(&self, line: &Line) {
         let mut said = vec![self.field.option(&line.value)];
-        said.extend(line.reading.map(|reading| reading.shown()));
+        let reading = line.reading.map(|reading| reading.shown());
+        said.extend(reading.map(|shown| t("contrast %s", &[&shown])));
         if line.changed {
             said.push(t("Changed", &[]));
         }

@@ -272,7 +272,7 @@ impl Window {
         if !self.changing.get() {
             return match () {
                 _ if self.side.searching() => keys::finding(desk, self.side.list.picks()),
-                _ if self.side.list.held() => keys::choosing(desk),
+                _ if self.side.list.held() => keys::choosing(desk, self.across.get() > 1),
                 _ => vec![("Enter", t("press", &[]))],
             };
         }
@@ -299,14 +299,16 @@ impl Window {
             .focus()
             .is_some_and(|focus| focus.is::<gtk::Editable>());
         let mut always: Vec<Hint> = Vec::new();
-        if !typing {
+        if !typing || self.side.searching() {
             let leave = match () {
                 _ if changing => "go back",
                 _ if desk.query.is_empty() => "close",
                 _ => "clear",
             };
             always.push(("Tab", t("next", &[])));
-            always.push(("?", t("keys", &[])));
+            if !typing {
+                always.push(("?", t("keys", &[])));
+            }
             always.push(("Esc", t(leave, &[])));
         }
         fn pairs(hints: &[Hint]) -> Vec<(&str, &str)> {

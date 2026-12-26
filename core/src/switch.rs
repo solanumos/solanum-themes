@@ -187,6 +187,15 @@ fn own(folder: Option<&Path>, relative: &Path) -> Option<PathBuf> {
     (brought && plain).then_some(file)
 }
 
+pub(crate) fn as_filled(file: &str) -> Option<Vec<u8>> {
+    let relative = Path::new("themes").join(file);
+    let folder = store::folder(&current());
+    let source = own(folder.as_deref(), &relative)
+        .unwrap_or_else(|| Path::new(paths::SHARE).join("templates").join(&relative));
+    let text = atomic::read_text(&source, MOST).ok()?;
+    worn()?.fill(&text).ok().map(String::into_bytes)
+}
+
 const START: u64 = 0xcbf2_9ce4_8422_2325;
 
 fn hashed(mut hash: u64, relative: &Path, data: &[u8]) -> u64 {
@@ -243,10 +252,15 @@ fn fill(theme: &Theme, folder: Option<&Path>, into: &Path) -> Result<String, Str
             Some(key) => asks(source.as_deref().unwrap_or(&template), key),
             None => failed(error.to_string()),
         })?;
-        let target = into.join(&relative);
-        fs::create_dir_all(target.parent().unwrap_or(into))
-            .and_then(|()| fs::write(&target, filled))
-            .map_err(|error| failed(error.to_string()))?;
+        let put = |target: PathBuf| {
+            fs::create_dir_all(target.parent().unwrap_or(into))
+                .and_then(|()| fs::write(&target, &filled))
+                .map_err(|error| failed(error.to_string()))
+        };
+        put(into.join(&relative))?;
+        if let Ok(name) = relative.strip_prefix("themes") {
+            put(into.join(toolkits::MADE).join(name))?;
+        }
     }
     Ok(format!("{hash:016x}\n"))
 }
@@ -262,6 +276,10 @@ fn fingerprint() -> String {
 
 fn stale() -> bool {
     atomic::read_text(&link().join("themes/filled"), 64).map_or(true, |text| text != fingerprint())
+}
+
+pub(crate) fn behind() -> bool {
+    shown().is_some() && stale()
 }
 
 fn settle(folder: &Path) -> io::Result<()> {
@@ -330,6 +348,7 @@ pub(crate) fn apply(name: &str, theme: &Theme) -> Result<Vec<String>, String> {
     pointer::into(&into, theme).map_err(failed)?;
     settle(&into).map_err(failed)?;
     let pointed = before.is_some_and(|before| pointer::had(&state().join(before.to_string())));
+    problems.extend(toolkits::keep_typed());
     let target = Path::new("themes").join(number.to_string());
     atomic::link(&target, &link())
         .map_err(|error| undone(t("the theme link can't change: %s", &[&error])))?;
@@ -358,13 +377,17 @@ pub(crate) fn follow() -> Result<Vec<String>, String> {
                 let _ = fs::remove_file(mark(".pending"));
             }
         }
-    } else if shown().is_some() && stale() {
+    } else if behind() {
         let name = current();
         let (name, theme) = match store::load(&name) {
             Ok(theme) => (name, theme),
             Err(error) => {
                 problems.push(error);
-                (DEFAULT.to_string(), store::load(DEFAULT)?)
+                let before = store::folder(&name).and_then(|_| worn());
+                match before.and_then(|theme| store::merged(&theme).ok()) {
+                    Some(theme) => (name, theme),
+                    None => (DEFAULT.to_string(), store::load(DEFAULT)?),
+                }
             }
         };
         problems.extend(apply(&name, &theme)?);

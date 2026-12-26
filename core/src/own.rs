@@ -1,13 +1,14 @@
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use solanum_common::theme::{Colour, Theme, palette};
 use solanum_common::words::t;
 use solanum_common::{fs as atomic, paths};
 
+use crate::pack::Folder;
 use crate::palette::KEYS;
-use crate::{store, switch};
+use crate::{pack, store, switch};
 
 pub fn colour(word: &str) -> Option<Colour> {
     Colour::parse(&format!("#{}", word.strip_prefix('#').unwrap_or(word)))
@@ -24,7 +25,7 @@ pub fn fresh(word: &str) -> Result<String, String> {
     let name = store::slug(word);
     if !store::valid(&name) {
         return Err(t(
-            "%s can't name a theme; use letters, digits and dashes",
+            "%s can't name a theme; use the letters a to z, digits and dashes",
             &[&word],
         ));
     }
@@ -40,12 +41,28 @@ pub fn fresh(word: &str) -> Result<String, String> {
     Ok(name)
 }
 
-pub fn save(name: &str, text: &str) -> Result<PathBuf, String> {
+fn unwritten(name: &str, error: &io::Error) -> String {
     let folder = paths::yours("themes").join(name);
-    fs::create_dir_all(&folder)
-        .and_then(|()| atomic::write(&folder.join("theme.toml"), text.as_bytes()))
-        .map_err(|error| t("%s can't be written: %s", &[&folder.display(), &error]))?;
+    t("%s can't be written: %s", &[&folder.display(), error])
+}
+
+fn save(name: &str, text: &str) -> Result<(), String> {
+    let file = paths::yours("themes").join(name).join("theme.toml");
+    atomic::write(&file, text.as_bytes()).map_err(|error| unwritten(name, &error))
+}
+
+fn begun(name: &str, text: &str) -> Result<Folder, String> {
+    let folder = Folder::begin().map_err(|error| unwritten(name, &error))?;
+    atomic::write(&folder.path().join("theme.toml"), text.as_bytes())
+        .map_err(|error| unwritten(name, &error))?;
     Ok(folder)
+}
+
+fn settled(name: String, folder: Folder) -> Result<String, String> {
+    folder
+        .settle(&name)
+        .map_err(|error| unwritten(&name, &error))?;
+    Ok(name)
 }
 
 pub fn made(name: &str) -> String {
@@ -56,8 +73,8 @@ pub fn made(name: &str) -> String {
 pub fn created(word: &str, [background, text, accent]: [Colour; 3]) -> Result<String, String> {
     let name = fresh(word)?;
     let theme = palette(background, text, accent);
-    save(&name, &store::written(&theme, &[]))?;
-    Ok(name)
+    let folder = begun(&name, &store::written(&theme, &[]))?;
+    settled(name, folder)
 }
 
 pub fn make(word: &str, colours: [Colour; 3]) -> Result<String, String> {
@@ -117,7 +134,10 @@ pub fn changed(source: &Theme, changes: &[(&str, Colour)]) -> Result<Theme, Stri
 }
 
 fn picture(from: &Path, into: &Path) -> io::Result<()> {
-    let file = from.canonicalize()?;
+    let file = match from.canonicalize() {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        file => file?,
+    };
     if file.starts_with(paths::package("themes")) {
         return atomic::link(&file, into);
     }
@@ -150,14 +170,28 @@ pub fn yours(name: &str) -> bool {
     store::folder(name).as_deref() == Some(own.as_path())
 }
 
+fn extras(from: &Path, into: &Path) -> io::Result<()> {
+    for file in pack::EXTRAS {
+        let extra = from.join(file);
+        if extra.is_file() {
+            fs::copy(extra, into.join(file))?;
+        }
+    }
+    Ok(())
+}
+
 pub fn copied(from: &str, word: &str, theme: &Theme) -> Result<String, String> {
     let name = fresh(word)?;
-    let folder = save(&name, &theme.to_string())?;
+    let same = store::read(from).is_ok_and(|source| source.colour("bg") == theme.colour("bg"));
+    let folder = begun(&name, &theme.to_string())?;
     if let Some(source) = store::folder(from) {
-        pictures(&source, &folder)
+        if same {
+            extras(&source, folder.path()).map_err(|error| unwritten(&name, &error))?;
+        }
+        pictures(&source, folder.path())
             .map_err(|error| t("the pictures can't be linked: %s", &[&error]))?;
     }
-    Ok(name)
+    settled(name, folder)
 }
 
 pub fn copy(from: &str, word: &str, words: &[&str]) -> Result<String, String> {
@@ -174,9 +208,41 @@ fn mine(name: &str) -> Result<(), String> {
     Err(t(text, &[&store::pretty(name), &name]))
 }
 
+fn noted(name: &str) -> Result<(), String> {
+    let file = paths::yours("themes").join(name).join("theme.toml");
+    let loses = |text: String| Theme::parse(&text).map_or(true, |old| old.to_string() != text);
+    if !fs::read_to_string(&file).is_ok_and(loses) {
+        return Ok(());
+    }
+    fs::copy(&file, file.with_extension("toml.bak"))
+        .map(drop)
+        .map_err(|error| t("%s can't be written: %s", &[&file.display(), &error]))
+}
+
+fn shipped(file: &str, data: &[u8]) -> bool {
+    fs::read_dir(paths::package("themes")).is_ok_and(|entries| {
+        let mut entries = entries.flatten();
+        entries.any(|entry| fs::read(entry.path().join(file)).is_ok_and(|theirs| theirs == data))
+    })
+}
+
+fn unborrow(name: &str) -> Result<(), String> {
+    for file in pack::EXTRAS {
+        let extra = paths::yours("themes").join(name).join(file);
+        if fs::read(&extra).is_ok_and(|data| shipped(file, &data)) {
+            fs::remove_file(&extra)
+                .map_err(|error| t("%s can't be written: %s", &[&extra.display(), &error]))?;
+        }
+    }
+    Ok(())
+}
+
 pub fn keep(name: &str, theme: &Theme) -> Result<(), String> {
     mine(name)?;
-    save(name, &theme.to_string()).map(drop)
+    noted(name)?;
+    let moved = store::read(name).is_ok_and(|old| old.colour("bg") != theme.colour("bg"));
+    save(name, &theme.to_string())?;
+    if moved { unborrow(name) } else { Ok(()) }
 }
 
 pub fn change(word: &str, words: &[&str]) -> Result<String, String> {

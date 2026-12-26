@@ -71,7 +71,7 @@ fn save(name: &str, mut draft: Draft) -> Result<bool, String> {
 }
 
 fn there(from: &Path) -> Option<(String, String)> {
-    let name = pack::named(from).filter(|name| store::valid(name))?;
+    let name = pack::named(from)?;
     let why = own::fresh(&name).err()?;
     Some((name, why))
 }

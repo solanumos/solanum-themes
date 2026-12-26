@@ -3,6 +3,7 @@ use ratatui::layout::Rect as Area;
 use solanum_common::theme::Theme;
 use themes_core::scene::{Place, Rect, Shape, scene};
 
+use super::draw::cut;
 use super::ink::ink;
 
 struct Pen<'a> {
@@ -48,7 +49,7 @@ impl Pen<'_> {
 
     fn words(&mut self, at: Rect, place: Place, text: &str, key: &str) {
         let colour = ink(self.theme.colour(key));
-        let letters: Vec<char> = text.chars().take(at.wide.max(0) as usize).collect();
+        let letters: Vec<char> = cut(text, at.wide.max(0) as usize).chars().collect();
         let slack = at.wide - letters.len() as i32;
         let start = match place {
             Place::Start => 0,

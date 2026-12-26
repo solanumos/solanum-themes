@@ -24,12 +24,19 @@ pub struct Shelf {
 const GROUPS: [&str; 3] = ["Yours", "Dark", "Light"];
 const HOUSE: &str = "solanum-";
 
+fn bare(name: &str, why: String) -> String {
+    match store::folder(name) {
+        Some(folder) => why.replace(&format!("{}/", folder.display()), ""),
+        None => why,
+    }
+}
+
 impl Entry {
     fn read(name: String) -> Entry {
         let read = store::read(&name)
             .and_then(|file| store::merged(&file).map(|shown| (file, shown, None)));
         let (file, shown, wrong) =
-            read.unwrap_or_else(|why| (Theme::default(), Theme::default(), Some(why)));
+            read.unwrap_or_else(|why| (Theme::default(), Theme::default(), Some(bare(&name, why))));
         Entry {
             label: store::pretty(&name),
             yours: own::yours(&name),
