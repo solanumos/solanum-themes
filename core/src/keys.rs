@@ -55,7 +55,7 @@ pub const WINDOW: [(&str, &str); 12] = [
     ),
     (
         "Space",
-        "Change the theme. On a value: use the colour that's offered",
+        "Edit the theme. On a value: use the colour that's offered",
     ),
     ("#", "Type a colour"),
     (
@@ -101,7 +101,7 @@ fn both(desk: &Desk) -> Vec<Hint> {
 pub fn themes(desk: &Desk) -> Vec<Hint> {
     let mut hints = vec![hint("Up Down", "move")];
     if desk.on().is_some_and(|entry| entry.wrong.is_none()) {
-        hints.push(hint("Enter", "change"));
+        hints.push(hint("Enter", "edit"));
         hints.extend(both(desk));
         hints.extend([hint("c", "copy"), hint("e", "export")]);
     }
@@ -126,7 +126,7 @@ pub fn choosing(desk: &Desk, beside: bool) -> Vec<Hint> {
         hints.push(hint("Enter", "apply"));
     }
     if entry.wrong.is_none() {
-        hints.push(hint("Space", "change"));
+        hints.push(hint("Space", "edit"));
     }
     if entry.yours && !used {
         hints.push(hint("Delete", "move to the Trash"));

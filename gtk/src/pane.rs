@@ -160,7 +160,7 @@ impl Pane {
         faults.add_css_class("faults");
         faults.append(&told);
         faults.append(&fix);
-        let change = button("Change", Press::Change, &heard);
+        let change = button("Edit", Press::Change, &heard);
         let undo = button("Undo", Press::Undo, &heard);
         let save = button("Save", Press::Save, &heard);
         let copy = button("Copy", Press::Copy, &heard);
